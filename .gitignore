@@ -1,0 +1,35 @@
+# Secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies and build output
+**/node_modules/
+**/dist/
+tmp/
+
+# Local Postman settings and environments that may contain passwords or tokens
+.postman/
+backend/postman/*postman_environment.json
+postman/environments/*.yaml
+# Local build and run artifacts
+**/*.tsbuildinfo
+**/.codex-run/
+
+# Backend backups and empty local artifacts
+backend/package*backup*.json
+backend/package.nestjs.json
+backend/server.js
+backend/[{]
+backend/c.query('SELECT
+
+# Keep the starter scaffold, reports, and machine-specific settings out of the public repo
+/backend-nestjs/
+/reports/
+/.vscode/
+backend/postman/*.postman_collection.json
+!backend/postman/HiLabs Careers - Full Flow Ready with Applications.postman_collection.json
+backend/postman/*.environment.yaml

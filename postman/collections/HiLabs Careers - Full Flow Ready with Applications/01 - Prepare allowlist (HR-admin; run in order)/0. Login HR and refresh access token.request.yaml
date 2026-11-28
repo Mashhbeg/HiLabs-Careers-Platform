@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/login"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{hrEmail}}",
+      "password": "{{hrLoginPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.environment.set('allowlistUploadIdempotencyKey', `csv-upload-${pm.variables.replaceIn('{{$guid}}')}`);
+      pm.environment.set('allowlistImportIdempotencyKey', `csv-import-${pm.variables.replaceIn('{{$guid}}')}`);
+      const runId = pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').slice(0, 12).toLowerCase(); const onboardingEmail = `postman.student.${runId}@example.test`; const revocationEmail = `postman.revoke.${runId}@example.test`; const csv = `email,firstName,lastName,learnerType,programCode,cohort,batchYear\n${onboardingEmail},Postman,Student,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026\n${revocationEmail},Postman,Revocation,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026\n`; pm.environment.set('testRunId', runId); pm.environment.set('onboardingEmail', onboardingEmail); pm.environment.set('revocationEmail', revocationEmail); pm.environment.set('allowlistCsvPayload', csv); pm.environment.set('allowlistSizeBytes', String(Buffer.byteLength(csv, 'utf8')));
+      ['allowlistFileId','allowlistUploadUrl','allowlistImportId','allowlistImportStatus','allowlistEntryId','revocationEntryId','allowlistScanPollCount'].forEach((key) => pm.environment.unset(key)); pm.environment.unset('hrAccessToken');
+      pm.environment.set('allowlistUploadSucceeded', 'false'); pm.environment.set('allowlistCompletionAccepted','false'); pm.environment.set('allowlistScanClean', 'false');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HR login returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json(); pm.test('HR login returns access token', () => pm.expect(body.accessToken).to.be.a('string'));
+      pm.test('HR login identifies an HR/admin role', () => pm.expect(['PORTAL_HR', 'MASTER_ADMIN']).to.include(body.user?.role));
+      if (body.accessToken) pm.environment.set('hrAccessToken', body.accessToken);
+      pm.test('HR token is saved for admin requests', () => pm.expect(pm.environment.get('hrAccessToken')).to.eql(body.accessToken));
+    language: text/javascript
+order: 1000

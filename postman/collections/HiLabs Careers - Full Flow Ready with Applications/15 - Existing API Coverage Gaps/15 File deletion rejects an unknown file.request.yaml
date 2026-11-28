@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/00000000-0000-4000-8000-000000000000"
+method: DELETE
+auth:
+  type: bearer
+  credentials:
+    token: "{{applicationStudentToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Unknown file deletion returns 404",()=>pm.response.to.have.status(404));
+    language: text/javascript
+order: 15000

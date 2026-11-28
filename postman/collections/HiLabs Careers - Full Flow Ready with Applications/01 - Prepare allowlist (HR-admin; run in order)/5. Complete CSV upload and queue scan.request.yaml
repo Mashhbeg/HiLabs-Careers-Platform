@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/{{allowlistFileId}}/complete"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: "if (pm.environment.get('allowlistUploadSucceeded') !== 'true' || !pm.environment.get('allowlistFileId')) { console.warn('Skipped: upload the included CSV successfully first.'); pm.execution.skipRequest(); }"
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const queued = pm.response.code === 202; pm.environment.set('allowlistCompletionAccepted',String(queued)); pm.environment.set('allowlistScanClean', 'false');
+      pm.test('completion returns 202', () => pm.response.to.have.status(202));
+      pm.test('virus scan was queued', () => pm.expect(pm.response.json().data.virusScanStatus).to.eql('PENDING'));
+    language: text/javascript
+order: 6000

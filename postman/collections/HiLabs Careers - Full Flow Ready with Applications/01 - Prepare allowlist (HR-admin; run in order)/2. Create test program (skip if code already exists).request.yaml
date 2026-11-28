@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/programs"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "code": "POSTMAN-TEST",
+      "name": "Postman Test Program"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('hrAccessToken')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('program was created or already exists', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));
+      if (pm.response.code === 201) pm.environment.set('programId', pm.response.json().data.id);
+    language: text/javascript
+order: 3000

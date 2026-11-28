@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/projects/{{projectId}}"
+method: DELETE
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('projectId')) throw new Error('Run Create project first.');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('returns 204 with no response body', () => {
+        pm.response.to.have.status(204);
+        pm.expect(pm.response.text()).to.eql('');
+      });
+      pm.environment.unset('projectId');
+    language: text/javascript
+order: 5000

@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if(!pm.environment.get('accessToken')) pm.environment.set('accessToken',pm.environment.get('hrAccessToken')||'');
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('Non-company user is forbidden from company profile',()=>pm.response.to.have.status(403));
+    language: text/javascript
+order: 9000

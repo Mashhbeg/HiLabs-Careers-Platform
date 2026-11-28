@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+  If-Match: "{{jobEtag}}"
+body:
+  type: json
+  content: |-
+    {
+      "locations": [
+        "Hyderabad, Telangana, India",
+        "Pune, Maharashtra, India"
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('job update returns 200',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data,etag=pm.response.headers.get('ETag');pm.test('job location update is saved',()=>pm.expect(d.locations).to.include('Pune, Maharashtra, India'));
+      if(etag)pm.environment.set('jobEtag',etag);
+    language: text/javascript
+order: 4000

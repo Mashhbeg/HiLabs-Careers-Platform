@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/{{allowlistFileId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('allowlistFileId') || pm.environment.get('allowlistCompletionAccepted') !== 'true') pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('file status returns 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data; const clean = d.status === 'READY' && d.virusScanStatus === 'CLEAN';
+      pm.test('CSV scan completes cleanly', () => { pm.expect(['PENDING','READY']).to.include(d.status); pm.expect(['PENDING','CLEAN']).to.include(d.virusScanStatus); if (d.status === 'READY') pm.expect(d.virusScanStatus).to.eql('CLEAN'); });
+      if (clean) { pm.environment.set('allowlistScanClean','true'); pm.environment.unset('allowlistScanPollCount'); } else if (d.status === 'PENDING' && d.virusScanStatus === 'PENDING') { const n = Number(pm.environment.get('allowlistScanPollCount') || '0') + 1; pm.environment.set('allowlistScanPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('CSV scan completed within 30 polls', () => pm.expect(clean).to.eql(true)); }
+    language: text/javascript
+order: 7000

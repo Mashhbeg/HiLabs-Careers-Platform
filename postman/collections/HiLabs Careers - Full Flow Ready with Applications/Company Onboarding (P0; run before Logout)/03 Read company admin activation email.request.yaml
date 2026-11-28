@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/dev/mailbox?to={{companyBEmail}}&template=account_activation"
+method: GET
+queryParams:
+  to: "{{companyBEmail}}"
+  template: account_activation
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Activation email found in development mailbox',()=>pm.response.to.have.status(200));
+      pm.environment.set('companyAdminActivationToken',pm.response.json().data.token||'');
+    language: text/javascript
+order: 3000

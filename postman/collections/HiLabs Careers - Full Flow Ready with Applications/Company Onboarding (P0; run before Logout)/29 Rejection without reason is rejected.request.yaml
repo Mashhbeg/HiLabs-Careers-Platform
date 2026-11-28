@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies/{{companyAId}}/verification-decision"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "decision": "REJECTED"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Rejecting without a reason returns expected validation error',()=>pm.response.to.have.status(422));
+    language: text/javascript
+order: 29000

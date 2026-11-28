@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/students/{{studentId}}/enrollment"
+method: PATCH
+headers:
+  "Content-Type": "application/json"
+body:
+  type: json
+  content: |-
+    {
+      "learnerType": "ENROLLED",
+      "programId": "{{programId}}",
+      "cohort": "LOCAL-TEST",
+      "batchYear": 2026
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('09 Restore student enrollment values HTTP status',()=>pm.response.to.have.status(200));
+      pm.test('enrollment restored for existing flow',()=>{pm.expect(pm.response.json().data.cohort).to.eql('LOCAL-TEST');pm.expect(pm.response.json().data.batchYear).to.eql(2026);});
+    language: text/javascript
+order: 9000

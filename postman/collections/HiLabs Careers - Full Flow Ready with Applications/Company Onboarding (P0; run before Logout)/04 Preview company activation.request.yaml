@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/account-activations/{{companyAdminActivationToken}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Activation link is readable',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data; pm.test('Activation belongs to this company admin',()=>{pm.expect(d.companyName).to.include(pm.environment.get('companyRunId'));pm.expect(d.passwordRequired).to.eql(true);});
+    language: text/javascript
+order: 4000

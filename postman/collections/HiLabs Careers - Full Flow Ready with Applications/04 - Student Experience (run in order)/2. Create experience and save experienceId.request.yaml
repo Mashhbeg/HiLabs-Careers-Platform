@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/experiences"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "companyName": "Example Company",
+      "jobTitle": "Software Engineer",
+      "employmentType": "FULL_TIME",
+      "location": "Remote",
+      "startDate": "2023-09-01",
+      "endDate": "2024-08-31",
+      "isCurrent": false,
+      "description": "Postman experience API test record."
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('experience create returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      const id = body?.data?.id ?? body?.data?.experienceId ?? body?.experienceId;
+      pm.test('create response includes experience id', () => pm.expect(id).to.be.a('string').and.not.empty);
+      if (id) pm.environment.set('experienceId', id);
+    language: text/javascript
+order: 2000

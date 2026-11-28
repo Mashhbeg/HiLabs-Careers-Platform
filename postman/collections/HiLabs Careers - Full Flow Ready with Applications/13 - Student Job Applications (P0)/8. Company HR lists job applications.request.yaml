@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/applications"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('company application list returns 200',()=>pm.response.to.have.status(200)); pm.test('application appears without contact details before shortlist',()=>{const a=pm.response.json().data.find(x=>x.id===pm.environment.get('applicationId'));pm.expect(a).to.exist;pm.expect(a.contact).to.not.exist;});
+    language: text/javascript
+order: 12000

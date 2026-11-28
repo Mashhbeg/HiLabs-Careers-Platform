@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies/{{companyBId}}/domains/{{companyDomainId}}/verification"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "decision": "VERIFIED"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HiLabs verifies company domain',()=>pm.response.to.have.status(201));
+      pm.test('Domain is verified',()=>pm.expect(pm.response.json().data.status).to.eql('VERIFIED'));
+    language: text/javascript
+order: 10000

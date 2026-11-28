@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/jobs/{{jobId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('student can read published job',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data;pm.test('job details include company and skills',()=>{pm.expect(d.status).to.eql('PUBLISHED');pm.expect(d.company.name).to.be.a('string');pm.expect(d.skills).to.be.an('array').that.is.not.empty;});
+    language: text/javascript
+order: 7000

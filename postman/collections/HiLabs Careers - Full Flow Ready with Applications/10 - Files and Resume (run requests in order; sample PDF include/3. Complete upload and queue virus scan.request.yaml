@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/{{fileId}}/complete"
+method: POST
+scripts:
+  - type: beforeRequest
+    code: "if (pm.environment.get('resumeUploadSucceeded') !== 'true') { console.warn('Skipped: upload the included 603-byte PDF successfully first.'); pm.execution.skipRequest(); }"
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const accepted = pm.response.code === 202; pm.test('upload completion returns 202', () => pm.expect(accepted).to.eql(true));
+      if (accepted) { pm.environment.set('resumeScanClean','false'); pm.environment.set('resumeScanPollCount','0'); pm.test('scan is queued', () => pm.expect(pm.response.json().data.virusScanStatus).to.eql('PENDING')); }
+    language: text/javascript
+order: 3000

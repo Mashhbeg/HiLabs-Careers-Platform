@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('company can read its draft',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data,etag=pm.response.headers.get('ETag'); pm.test('draft includes title and skill',()=>{pm.expect(d.title).to.include(pm.environment.get('companyRunId'));pm.expect(d.skills).to.be.an('array').that.is.not.empty;});
+      if(etag)pm.environment.set('jobEtag',etag);
+    language: text/javascript
+order: 3000

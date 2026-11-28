@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{companyBEmail}}",
+      "password": "{{companyBPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Company admin can log in',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data??pm.response.json(); pm.environment.set('companyBAccessToken',d.accessToken||''); pm.environment.set('companyAdminId',d.user.id||''); pm.test('Login role is COMPANY_USER',()=>pm.expect(d.user.role).to.eql('COMPANY_USER'));
+    language: text/javascript
+order: 6000

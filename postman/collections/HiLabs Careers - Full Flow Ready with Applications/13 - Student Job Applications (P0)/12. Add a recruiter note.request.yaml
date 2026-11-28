@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/applications/{{applicationId}}/notes"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{applicationNoteIdempotencyKey}}"
+body:
+  type: json
+  content: |-
+    {
+      "body": "Candidate shortlisted in the automated flow."
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: pm.environment.set('applicationNoteIdempotencyKey', 'app-note-' + Date.now() + '-' + Math.random().toString(36).slice(2,10));
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('recruiter note is created',()=>pm.response.to.have.status(201)); pm.test('note body is saved',()=>pm.expect(pm.response.json().data.body).to.eql('Candidate shortlisted in the automated flow.')); pm.environment.set('p1NoteId',pm.response.json().data.id||'');
+    language: text/javascript
+order: 16000

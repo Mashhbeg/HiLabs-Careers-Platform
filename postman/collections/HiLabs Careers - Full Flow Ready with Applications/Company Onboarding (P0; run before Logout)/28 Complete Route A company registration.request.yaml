@@ -1,0 +1,32 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/company-registrations"
+method: POST
+headers:
+  Idempotency-Key: company-a-register-{{companyRunId}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "invitationToken": "{{companyAInviteToken}}",
+      "name": "Flow Company A {{companyRunId}}",
+      "website": "https://company-a.example.test",
+      "location": "Bengaluru, India",
+      "linkedinUrl": "https://linkedin.com/company/company-a",
+      "gstin": null,
+      "emailDomains": [
+        "company-a.example.test"
+      ],
+      "adminName": "Flow Admin A",
+      "adminEmail": "{{companyContactEmail}}",
+      "adminPassword": "{{companyBPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Route A company registration succeeds',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data;pm.test('Company waits in review',()=>{pm.expect(d.status).to.eql('IN_REVIEW');pm.expect(d.adminEmailVerificationRequired).to.eql(false);});pm.environment.set('companyAId',d.companyId||'');
+    language: text/javascript
+order: 28000

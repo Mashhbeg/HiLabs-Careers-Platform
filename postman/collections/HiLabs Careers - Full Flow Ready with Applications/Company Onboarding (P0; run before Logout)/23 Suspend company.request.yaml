@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies/{{companyBId}}/suspension"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Development company flow suspension check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Company suspension succeeds',()=>pm.response.to.have.status(201));
+      pm.test('Company is suspended',()=>pm.expect(pm.response.json().data.status).to.eql('SUSPENDED'));
+    language: text/javascript
+order: 23000

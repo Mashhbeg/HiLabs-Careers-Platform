@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/educations"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "institution": "Example University",
+      "degree": "Bachelor's",
+      "fieldOfStudy": "Computer Science",
+      "startDate": "2023-09-01",
+      "endDate": null,
+      "grade": "A"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('education create returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      const id = body?.data?.id ?? body?.data?.educationId ?? body?.educationId;
+      pm.test('create response includes education id', () => pm.expect(id).to.be.a('string').and.not.empty);
+      if (id) pm.environment.set('educationId', id);
+    language: text/javascript
+order: 2000

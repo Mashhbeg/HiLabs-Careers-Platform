@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/resumes/{{resumeId}}"
+method: DELETE
+scripts:
+  - type: beforeRequest
+    code: if (pm.environment.get('resumeCurrent') !== 'true') pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('current resume deletion is blocked', () => pm.response.to.have.status(409));
+      pm.test('error code is RESUME_IN_USE', () => pm.expect(pm.response.json().code).to.eql('RESUME_IN_USE'));
+    language: text/javascript
+order: 9000

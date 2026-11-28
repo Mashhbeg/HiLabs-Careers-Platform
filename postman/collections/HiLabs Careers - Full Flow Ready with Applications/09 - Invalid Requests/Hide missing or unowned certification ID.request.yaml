@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/certifications/00000000-0000-4000-8000-000000000000"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Must not update"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('missing or unowned certification returns 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 23000

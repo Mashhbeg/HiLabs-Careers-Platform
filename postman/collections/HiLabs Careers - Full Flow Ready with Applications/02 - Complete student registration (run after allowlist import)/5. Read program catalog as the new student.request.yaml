@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/programs"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('accessToken')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('student can read program catalog', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 5000

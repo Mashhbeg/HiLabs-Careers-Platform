@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/platform-settings"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Settings read returns 200",()=>pm.response.to.have.status(200));
+      const tag=pm.response.headers.get("ETag");if(tag)pm.environment.set("p0SettingsEtag",tag);
+    language: text/javascript
+order: 13000

@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/certifications"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Postman API Fundamentals",
+      "issuingOrganization": "Example Learning",
+      "issueDate": "2025-05-10",
+      "expirationDate": "2027-05-10",
+      "credentialId": "POSTMAN-CERT-001",
+      "credentialUrl": "https://example.test/certificates/postman-001"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('certification create returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      const id = body?.data?.id ?? body?.data?.certificationId ?? body?.certificationId;
+      pm.test('create response includes certification id', () => pm.expect(id).to.be.a('string').and.not.empty);
+      if (id) pm.environment.set('certificationId', id);
+    language: text/javascript
+order: 3000

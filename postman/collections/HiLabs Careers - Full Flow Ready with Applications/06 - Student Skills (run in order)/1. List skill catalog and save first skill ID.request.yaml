@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/skills"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('skill catalog returns 200', () => pm.response.to.have.status(200));
+      const skills = pm.response.json().data;
+      pm.test('catalog returns a data array', () => pm.expect(skills).to.be.an('array'));
+      const ids = skills.slice(0, 5).map(skill => skill.id); pm.environment.set('skillIds', JSON.stringify(ids));
+      if (skills.length) pm.environment.set('skillId', skills[0].id); else { pm.environment.unset('skillId'); console.warn('Skill catalog is empty; PUT will test replacing with an empty list. Add skills through an HR account to test selected skills.'); }
+    language: text/javascript
+order: 1000

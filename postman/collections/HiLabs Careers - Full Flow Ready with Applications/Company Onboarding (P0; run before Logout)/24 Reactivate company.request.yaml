@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies/{{companyBId}}/reactivation"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Development company flow reactivation check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Company reactivation succeeds',()=>pm.response.to.have.status(201));
+      pm.test('Company is active again',()=>pm.expect(pm.response.json().data.status).to.eql('ACTIVE'));
+    language: text/javascript
+order: 24000

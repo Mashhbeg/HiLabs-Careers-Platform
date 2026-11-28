@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/skills"
+method: PUT
+headers:
+  Content-Type: application/json
+  If-Match: "{{skillsEtag}}"
+body:
+  type: json
+  content: |-
+    {
+      "skillIds": [
+        "00000000-0000-4000-8000-000000000000"
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('unknown skill ID returns 422', () => pm.response.to.have.status(422));
+    language: text/javascript
+order: 18000

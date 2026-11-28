@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/notifications/{{p0NotificationId}}/read"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if(!pm.environment.get('p0NotificationId')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test("Mark read returns 200",()=>pm.response.to.have.status(201));
+    language: text/javascript
+order: 5000

@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Company profile returns 200',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data; pm.test('Company profile identifies Company Admin and domain',()=>{pm.expect(d.myRole).to.eql('COMPANY_ADMIN');pm.expect(d.domains.length).to.be.greaterThan(0);}); pm.environment.set('companyDomainId',d.domains[0].domainId||'');
+    language: text/javascript
+order: 7000

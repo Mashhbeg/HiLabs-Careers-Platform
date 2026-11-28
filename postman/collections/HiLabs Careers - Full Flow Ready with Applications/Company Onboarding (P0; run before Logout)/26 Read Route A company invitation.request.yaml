@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/dev/mailbox?to={{companyContactEmail}}&template=company_registration_invitation"
+method: GET
+queryParams:
+  to: "{{companyContactEmail}}"
+  template: company_registration_invitation
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Route A email is in dev mailbox',()=>pm.response.to.have.status(200));
+      pm.environment.set('companyAInviteToken',pm.response.json().data.token||'');
+    language: text/javascript
+order: 26000

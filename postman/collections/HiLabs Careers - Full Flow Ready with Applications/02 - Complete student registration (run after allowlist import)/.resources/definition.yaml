@@ -1,0 +1,3 @@
+$kind: collection
+description: The signup request deliberately returns a generic response. The next request reads its token from the local development mailbox; requires DEV_MAILBOX=true in the backend environment.
+order: 2000

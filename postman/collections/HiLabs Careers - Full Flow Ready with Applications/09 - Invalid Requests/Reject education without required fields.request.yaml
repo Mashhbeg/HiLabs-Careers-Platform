@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/educations"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "institution": "Example University"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('missing education startDate returns 422', () => pm.response.to.have.status(422));
+    language: text/javascript
+order: 5000

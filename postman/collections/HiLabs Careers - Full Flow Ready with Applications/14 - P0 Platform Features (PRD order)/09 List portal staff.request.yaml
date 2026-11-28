@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/staff?limit=100"
+method: GET
+queryParams:
+  limit: "100"
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Staff list returns 200",()=>pm.response.to.have.status(200));
+    language: text/javascript
+order: 9000

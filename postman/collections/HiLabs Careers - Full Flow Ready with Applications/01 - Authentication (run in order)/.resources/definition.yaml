@@ -1,0 +1,3 @@
+$kind: collection
+description: Requires a student account created by the Student Onboarding folder. Set onboardingEmail and testPassword in the selected environment.
+order: 3000

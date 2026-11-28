@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/hr-invitations/{{companyHrInviteToken}}/accept"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Flow Company HR",
+      "password": "{{companyHrPassword}}",
+      "designation": "Talent Partner",
+      "phone": "+919812345678"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HR acceptance succeeds',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data; pm.test('HR awaits company admin approval',()=>{pm.expect(d.status).to.eql('PENDING');pm.expect(d.emailVerified).to.eql(true);}); pm.environment.set('companyHrMembershipRequestId',d.membershipRequestId||'');
+    language: text/javascript
+order: 16000

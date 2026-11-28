@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies/{{companyAId}}/verification-decision"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "decision": "APPROVED"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('Second decision returns expected conflict',()=>pm.response.to.have.status(409));
+    language: text/javascript
+order: 31000

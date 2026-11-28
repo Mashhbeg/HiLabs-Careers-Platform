@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/certifications"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Unknown field certification",
+      "issuingOrganization": "Example Learning",
+      "issueDate": "2025-05-10",
+      "certificateUrl": "https://example.test"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('unknown certification field returns 422', () => pm.response.to.have.status(422));
+    language: text/javascript
+order: 22000

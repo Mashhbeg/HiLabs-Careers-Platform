@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/{{fileId}}"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('fileId') || pm.environment.get('resumeUploadSucceeded') !== 'true') pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('file status is readable', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data; const clean = d.status === 'READY' && d.virusScanStatus === 'CLEAN';
+      pm.test('file scan completes cleanly', () => { pm.expect(['PENDING','READY']).to.include(d.status); pm.expect(['PENDING','CLEAN']).to.include(d.virusScanStatus); if (d.status === 'READY') pm.expect(d.virusScanStatus).to.eql('CLEAN'); });
+      if (clean) { pm.environment.set('resumeScanClean','true'); pm.environment.set('resumeScanPollCount','0'); } else if (d.status === 'PENDING' && d.virusScanStatus === 'PENDING') { const n=Number(pm.environment.get('resumeScanPollCount')||'0')+1; pm.environment.set('resumeScanPollCount',String(n)); if(n<30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('resume scan completes within 30 polls',()=>pm.expect(clean).to.eql(true)); }
+    language: text/javascript
+order: 4000

@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/company-registration-invitations"
+method: POST
+headers:
+  Idempotency-Key: company-revoke-{{companyRunId}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "proposedCompanyName": "Revocation Check {{companyRunId}}",
+      "contactEmail": "{{companyRevokeEmail}}",
+      "preApproved": false,
+      "note": "Company invitation revocation validation"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Revocation invitation is created',()=>pm.response.to.have.status(201));
+      pm.environment.set('companyRevokeId',pm.response.json().data.invitationId||'');
+    language: text/javascript
+order: 32000

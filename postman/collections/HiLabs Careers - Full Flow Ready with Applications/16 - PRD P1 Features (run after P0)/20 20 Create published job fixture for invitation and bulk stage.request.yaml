@@ -1,0 +1,44 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs"
+method: POST
+headers:
+  "Content-Type": "application/json"
+  "Idempotency-Key": "p1-job-{{companyRunId}}"
+body:
+  type: json
+  content: |-
+    {
+      "title": "P1 bulk stage fixture {{companyRunId}}",
+      "description": "P1 draft delete flow fixture.",
+      "employmentType": "INTERNSHIP",
+      "workMode": "HYBRID",
+      "locations": [
+        "Hyderabad"
+      ],
+      "openings": 1,
+      "skills": [
+        {
+          "skillId": "{{jobSkillId}}",
+          "mandatory": true
+        }
+      ],
+      "minExperienceMonths": 0,
+      "countInternships": false,
+      "eligibility": {
+        "batchYears": [],
+        "programIds": [],
+        "learnerTypes": []
+      },
+      "applicationDeadline": "{{jobApplicationDeadline}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('20 Create published job fixture for invitation and bulk stage HTTP status',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data;pm.environment.set('p1JobId',d.id);pm.environment.set('p1JobEtag',pm.response.headers.get('ETag'));pm.test('fixture job created as draft',()=>pm.expect(d.status).to.eql('DRAFT'));
+    language: text/javascript
+order: 20000

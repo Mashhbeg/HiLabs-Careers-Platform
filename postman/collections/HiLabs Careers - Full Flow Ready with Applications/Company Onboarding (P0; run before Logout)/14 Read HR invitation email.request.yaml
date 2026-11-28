@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/dev/mailbox?to={{companyHrEmail}}&template=hr_invitation"
+method: GET
+queryParams:
+  to: "{{companyHrEmail}}"
+  template: hr_invitation
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HR invite appears in dev mailbox',()=>pm.response.to.have.status(200));
+      pm.environment.set('companyHrInviteToken',pm.response.json().data.token||'');
+    language: text/javascript
+order: 14000

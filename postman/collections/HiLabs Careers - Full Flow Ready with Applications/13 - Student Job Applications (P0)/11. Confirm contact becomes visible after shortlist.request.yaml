@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/applications/{{applicationId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('recruiter can read shortlisted application',()=>pm.response.to.have.status(200)); pm.test('contact is revealed at SHORTLISTED',()=>pm.expect(pm.response.json().data.contact).to.be.an('object')); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));
+    language: text/javascript
+order: 15000

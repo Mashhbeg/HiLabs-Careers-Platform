@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/company-registration-invitations/{{companyRevokeId}}/revocation"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Automated company invitation revocation check"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Invitation revocation succeeds',()=>pm.response.to.have.status(201));
+      pm.test('Invitation is revoked',()=>pm.expect(pm.response.json().data.status).to.eql('REVOKED'));
+    language: text/javascript
+order: 34000

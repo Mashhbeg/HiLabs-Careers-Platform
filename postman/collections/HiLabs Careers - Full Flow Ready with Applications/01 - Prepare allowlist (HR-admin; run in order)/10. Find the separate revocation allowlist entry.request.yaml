@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/allowlist?status=AVAILABLE&query={{revocationEmail}}"
+method: GET
+queryParams:
+  status: AVAILABLE
+  query: "{{revocationEmail}}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if (pm.environment.get('allowlistImportStatus') !== 'COMPLETED') pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('revocation allowlist query returns 200', () => pm.response.to.have.status(200));
+      const row = pm.response.json().data.find((entry) => entry.email === pm.environment.get('revocationEmail').toLowerCase());
+      pm.test('separate revocation email is available', () => pm.expect(row?.status).to.eql('AVAILABLE'));
+      if (row?.id) pm.environment.set('revocationEntryId', row.id);
+    language: text/javascript
+order: 11000

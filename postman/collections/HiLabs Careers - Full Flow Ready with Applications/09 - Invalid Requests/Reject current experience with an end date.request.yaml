@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/experiences"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "companyName": "Example Company",
+      "jobTitle": "Software Engineer",
+      "employmentType": "FULL_TIME",
+      "startDate": "2023-09-01",
+      "endDate": "2024-08-31",
+      "isCurrent": true
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('current experience with endDate returns 422', () => pm.response.to.have.status(422));
+    language: text/javascript
+order: 10000

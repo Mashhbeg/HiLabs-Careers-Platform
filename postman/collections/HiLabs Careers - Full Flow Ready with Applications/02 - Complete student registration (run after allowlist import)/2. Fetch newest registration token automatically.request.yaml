@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/dev/mailbox?email={{onboardingEmail}}"
+method: GET
+queryParams:
+  email: "{{onboardingEmail}}"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const ok = pm.response.code === 200; pm.test('development mailbox returns the newest token', () => pm.response.to.have.status(200));
+      if (ok) { const d = pm.response.json().data; pm.environment.set('registrationToken', d.token); pm.test('mailbox token belongs to onboarding email', () => pm.expect(d.email).to.eql(pm.environment.get('onboardingEmail').toLowerCase())); } else { pm.execution.setNextRequest(null); }
+    language: text/javascript
+order: 2000

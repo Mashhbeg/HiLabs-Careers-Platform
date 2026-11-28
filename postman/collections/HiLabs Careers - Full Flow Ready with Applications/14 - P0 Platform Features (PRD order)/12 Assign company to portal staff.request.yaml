@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies/{{companyBId}}/assignment"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "staffUserId": "{{p0StaffId}}",
+      "reason": "Postman P0 flow verification"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Company assignment succeeds",()=>pm.response.to.have.status(200));
+    language: text/javascript
+order: 12000

@@ -1,0 +1,32 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/uploads"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{allowlistUploadIdempotencyKey}}"
+body:
+  type: json
+  content: |-
+    {
+      "purpose": "ALLOWLIST_CSV",
+      "filename": "student-allowlist.csv",
+      "contentType": "text/csv",
+      "sizeBytes": {{allowlistSizeBytes}}
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (!pm.environment.get('hrAccessToken')) pm.execution.skipRequest();
+      const size = Number(pm.environment.get('allowlistSizeBytes')); if (!Number.isSafeInteger(size) || size < 1 || size > 5242880) throw new Error('Set allowlistSizeBytes to the exact CSV file size in bytes (maximum 5242880).');
+      if (!pm.environment.get('allowlistUploadIdempotencyKey')) pm.environment.set('allowlistUploadIdempotencyKey', `csv-upload-${pm.variables.replaceIn('{{$guid}}')}`);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('allowlist upload URL returns 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data; pm.environment.set('allowlistFileId', d.fileId); pm.environment.set('allowlistUploadUrl', d.uploadUrl);
+    language: text/javascript
+order: 4000

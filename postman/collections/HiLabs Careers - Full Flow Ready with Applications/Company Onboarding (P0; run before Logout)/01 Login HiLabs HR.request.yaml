@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{hrEmail}}",
+      "password": "{{hrLoginPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HiLabs HR login succeeds',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data??pm.response.json(); pm.test('HR token is present',()=>pm.expect(d.accessToken).to.be.a('string').and.not.empty); pm.environment.set('hrAccessToken',d.accessToken||'');
+      const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7); pm.environment.set('companyRunId',id); pm.environment.set('companyBEmail','company.b.'+id+'@company-b.example.test'); pm.environment.set('companyContactEmail','company.a.'+id+'@company-a.example.test'); pm.environment.set('companyHrEmail','company.hr.'+id+'@company-b.example.test'); pm.environment.set('companyRevokeEmail','company.revoke.'+id+'@example.test');
+    language: text/javascript
+order: 1000

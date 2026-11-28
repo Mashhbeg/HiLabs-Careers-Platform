@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/dev/mailbox?to={{companyRevokeEmail}}&template=company_registration_invitation"
+method: GET
+queryParams:
+  to: "{{companyRevokeEmail}}"
+  template: company_registration_invitation
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Revocation invitation email found',()=>pm.response.to.have.status(200));
+      pm.environment.set('companyRevokeToken',pm.response.json().data.token||'');
+    language: text/javascript
+order: 33000

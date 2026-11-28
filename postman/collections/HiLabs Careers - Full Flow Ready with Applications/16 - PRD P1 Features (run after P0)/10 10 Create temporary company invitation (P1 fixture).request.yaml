@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/company-registration-invitations"
+method: POST
+headers:
+  "Content-Type": "application/json"
+  "Idempotency-Key": "p1-company-invite-{{testRunId}}"
+body:
+  type: json
+  content: |-
+    {
+      "proposedCompanyName": "P1 extension {{testRunId}}",
+      "contactEmail": "company.p1.{{testRunId}}@example.test",
+      "preApproved": false,
+      "note": "Postman P1 extension fixture"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('10 Create temporary company invitation (P1 fixture) HTTP status',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data; pm.environment.set('p1RegistrationInvitationId',d.invitationId); pm.test('invitation fixture id saved',()=>pm.expect(d.invitationId).to.be.a('string'));
+    language: text/javascript
+order: 10000

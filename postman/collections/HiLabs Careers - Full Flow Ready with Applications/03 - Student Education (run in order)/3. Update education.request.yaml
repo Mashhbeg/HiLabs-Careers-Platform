@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/educations/{{educationId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fieldOfStudy": "Software Engineering"
+    }
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('educationId')) throw new Error('Run Create education first.');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('education update returns 200', () => pm.response.to.have.status(200));
+      pm.test('education field is updated', () => pm.expect(pm.response.json().data.fieldOfStudy).to.eql('Software Engineering'));
+    language: text/javascript
+order: 3000

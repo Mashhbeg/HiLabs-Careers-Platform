@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/resumes?limit=20"
+method: GET
+queryParams:
+  limit: "20"
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('resumeId')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('resume list returns 200', () => pm.response.to.have.status(200));
+      const found=pm.response.code===200 && pm.response.json().data.some((r)=>r.id===pm.environment.get('resumeId')); pm.environment.set('resumeListed',String(found)); pm.test('created resume appears in list',()=>pm.expect(found).to.eql(true));
+    language: text/javascript
+order: 6000

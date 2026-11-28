@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/{{talentStudentId}}/public-profile"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if(!pm.environment.get('talentStudentId')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test("Public profile returns 200",()=>pm.response.to.have.status(200));
+    language: text/javascript
+order: 2000

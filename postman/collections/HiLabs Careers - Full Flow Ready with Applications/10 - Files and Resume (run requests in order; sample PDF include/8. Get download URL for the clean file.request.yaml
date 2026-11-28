@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/{{fileId}}/download"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: if (pm.environment.get('resumeCurrent') !== 'true') pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('download URL returns 200', () => pm.response.to.have.status(200));
+      pm.environment.set('downloadUrl', pm.response.json().data.url);
+    language: text/javascript
+order: 8000

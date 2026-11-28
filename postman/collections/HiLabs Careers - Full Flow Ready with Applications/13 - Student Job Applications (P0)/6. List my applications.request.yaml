@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/applications"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('student application list returns 200',()=>pm.response.to.have.status(200)); pm.test('new application appears',()=>pm.expect(pm.response.json().data.some(x=>x.id===pm.environment.get('applicationId'))).to.eql(true));
+    language: text/javascript
+order: 10000

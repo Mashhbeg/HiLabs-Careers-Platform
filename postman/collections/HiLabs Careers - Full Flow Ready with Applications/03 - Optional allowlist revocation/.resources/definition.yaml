@@ -1,0 +1,3 @@
+$kind: collection
+description: This changes the separate revocationEmail entry to REVOKED. It does not revoke the student entry used by registration. Set runOptionalAllowlistRevocation=true to execute it.
+order: 11000

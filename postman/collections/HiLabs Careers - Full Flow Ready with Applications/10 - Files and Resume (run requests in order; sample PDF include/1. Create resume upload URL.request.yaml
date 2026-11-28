@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/files/uploads"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{resumeUploadIdempotencyKey}}"
+body:
+  type: json
+  content: |-
+    {
+      "purpose": "RESUME",
+      "filename": "{{resumeFilename}}",
+      "contentType": "{{resumeContentType}}",
+      "sizeBytes": {{resumeSizeBytes}}
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      ['fileId','uploadUrl','resumeId','downloadUrl'].forEach((key) => pm.environment.unset(key)); pm.environment.set('resumeUploadSucceeded','false'); pm.environment.set('resumeScanClean','false'); pm.environment.set('resumeListed','false'); pm.environment.set('resumeCurrent','false'); pm.environment.set('resumeScanPollCount','0'); pm.environment.set('resumeUploadIdempotencyKey', `resume-upload-${pm.variables.replaceIn('{{$guid}}')}`);
+      const size = Number(pm.environment.get('resumeSizeBytes')); if (!Number.isSafeInteger(size) || size !== 603 || size > 10485760) throw new Error('Use the included sample-resume.pdf and its exact 603-byte size.');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('upload URL returns 201', () => pm.response.to.have.status(201));
+      const resumeUploadData = pm.response.json().data;
+      pm.test('response includes file ID and signed URL', () => { pm.expect(resumeUploadData.fileId).to.be.a('string'); pm.expect(resumeUploadData.uploadUrl).to.match(/^https:\/\//); });
+      pm.environment.set('fileId', resumeUploadData.fileId);
+      pm.environment.set('uploadUrl', resumeUploadData.uploadUrl);
+    language: text/javascript
+order: 1000

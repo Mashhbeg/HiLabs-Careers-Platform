@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/domains/{{p1DomainId}}"
+method: DELETE
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('17 Remove the test company email domain HTTP status',()=>pm.response.to.have.status(200));
+      pm.test('test domain removed',()=>pm.expect(pm.response.json().data.deleted).to.eql(true));
+    language: text/javascript
+order: 17000

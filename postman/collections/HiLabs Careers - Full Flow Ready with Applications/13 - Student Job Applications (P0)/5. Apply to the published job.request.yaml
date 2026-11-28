@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/jobs/{{jobId}}/applications"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{applicationIdempotencyKey}}"
+body:
+  type: json
+  content: |-
+    {
+      "resumeId": "{{resumeId}}",
+      "coverLetter": "I am interested in this opportunity and would like to be considered."
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: beforeRequest
+    code: pm.environment.set('applicationIdempotencyKey', 'application-' + Date.now() + '-' + Math.random().toString(36).slice(2,10));
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('application is created',()=>pm.response.to.have.status(201)); const d=pm.response.json().data; pm.test('application starts at APPLIED',()=>pm.expect(d.stage).to.eql('APPLIED')); pm.environment.set('applicationId',d.id); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));
+    language: text/javascript
+order: 9000

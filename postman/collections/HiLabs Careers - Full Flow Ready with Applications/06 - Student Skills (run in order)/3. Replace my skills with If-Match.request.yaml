@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/skills"
+method: PUT
+headers:
+  Content-Type: application/json
+  If-Match: "{{skillsEtag}}"
+body:
+  type: json
+  content: "{{skillsPayload}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (!pm.environment.get('skillsEtag')) throw new Error('Run Read my skills first to capture ETag.');
+      const ids = JSON.parse(pm.environment.get('skillIds') || '[]'); pm.environment.set('skillsPayload', JSON.stringify({ skillIds: ids }));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('replace skills returns 200', () => pm.response.to.have.status(200));
+      const body = pm.response.json(); const etag = pm.response.headers.get('ETag');
+      pm.test('replace response returns skills array', () => pm.expect(body.data).to.be.an('array'));
+      pm.test('replace response includes new ETag', () => pm.expect(etag).to.be.a('string').and.not.empty);
+      if (etag) pm.environment.set('skillsEtag', etag);
+    language: text/javascript
+order: 3000

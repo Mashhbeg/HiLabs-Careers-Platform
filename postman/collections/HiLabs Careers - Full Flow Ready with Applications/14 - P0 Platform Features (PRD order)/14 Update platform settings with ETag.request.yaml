@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/platform-settings"
+method: PATCH
+headers:
+  Content-Type: application/json
+  If-Match: "{{p0SettingsEtag}}"
+body:
+  type: json
+  content: |-
+    {
+      "postmanFlowVerification": true
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if(!pm.environment.get('p0SettingsEtag')) throw new Error('Run Read platform settings first.');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Settings update returns 200",()=>pm.response.to.have.status(200));
+      const tag=pm.response.headers.get("ETag");if(tag)pm.environment.set("p0SettingsEtag",tag);
+    language: text/javascript
+order: 14000

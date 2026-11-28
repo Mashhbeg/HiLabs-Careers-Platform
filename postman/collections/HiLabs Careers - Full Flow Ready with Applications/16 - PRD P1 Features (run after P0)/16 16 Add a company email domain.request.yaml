@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/domains"
+method: POST
+headers:
+  "Content-Type": "application/json"
+body:
+  type: json
+  content: |-
+    {
+      "domain": "p1-{{companyRunId}}.example.org"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('16 Add a company email domain HTTP status',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data;pm.environment.set('p1DomainId',d.domainId);pm.test('new domain starts pending verification',()=>pm.expect(d.status).to.eql('PENDING'));
+    language: text/javascript
+order: 16000

@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/students/{{studentId}}/enrollment"
+method: PATCH
+headers:
+  "Content-Type": "application/json"
+body:
+  type: json
+  content: |-
+    {
+      "learnerType": "ENROLLED",
+      "programId": "{{programId}}",
+      "cohort": "P1-TEMP",
+      "batchYear": 2027
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('08 Correct student enrollment HTTP status',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data; pm.environment.set('p1EnrollmentOriginalCohort','LOCAL-TEST'); pm.environment.set('p1EnrollmentOriginalBatchYear','2026'); pm.test('enrollment fields updated',()=>{pm.expect(d.programId).to.eql(pm.environment.get('programId'));pm.expect(d.cohort).to.eql('P1-TEMP');});
+    language: text/javascript
+order: 8000

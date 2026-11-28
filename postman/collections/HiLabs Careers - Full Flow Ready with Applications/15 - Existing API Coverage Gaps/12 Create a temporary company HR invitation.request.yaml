@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/hr-invitations"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{p0HrRevokeEmail}}",
+      "membershipRole": "COMPANY_HR",
+      "preApproved": false
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);pm.environment.set('p0HrRevokeEmail','postman.hr.revoke.'+id+'@example.test');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Temporary invitation is created",()=>pm.response.to.have.status(201));
+      pm.environment.set("p0HrRevokeInvitationId",pm.response.json().data.invitationId);
+    language: text/javascript
+order: 12000

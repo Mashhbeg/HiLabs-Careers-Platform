@@ -1,0 +1,7 @@
+services:
+  clamav:
+    image: clamav/clamav:stable
+    container_name: hilabs-careers-clamav
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3310"

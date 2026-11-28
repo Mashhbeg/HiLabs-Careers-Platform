@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/jobs?companyId={{companyBId}}&sort=recent&limit=20"
+method: GET
+queryParams:
+  companyId: "{{companyBId}}"
+  sort: recent
+  limit: "20"
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('job search returns 200',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data;pm.test('published job appears in search',()=>pm.expect(d.some(j=>j.id===pm.environment.get('jobId'))).to.eql(true));
+    language: text/javascript
+order: 6000

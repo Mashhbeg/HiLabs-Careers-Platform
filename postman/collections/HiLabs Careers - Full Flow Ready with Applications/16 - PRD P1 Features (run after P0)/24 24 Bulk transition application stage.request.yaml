@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/applications/stage-transitions/bulk"
+method: POST
+headers:
+  "Content-Type": "application/json"
+body:
+  type: json
+  content: |-
+    {
+      "transitions": [
+        {
+          "applicationId": "{{p1ApplicationId}}",
+          "toStage": "UNDER_REVIEW"
+        }
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('24 Bulk transition application stage HTTP status',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data;pm.test('bulk transition updated the application',()=>{pm.expect(d).to.be.an('array').with.length(1);pm.expect(d[0].stage).to.eql('UNDER_REVIEW');});
+    language: text/javascript
+order: 24000

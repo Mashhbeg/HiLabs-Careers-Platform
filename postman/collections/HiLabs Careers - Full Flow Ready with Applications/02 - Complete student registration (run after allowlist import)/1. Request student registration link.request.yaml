@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/student-registrations"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{onboardingEmail}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      ['registrationToken','registrationPreviewValid'].forEach((key) => pm.environment.unset(key));
+      if (pm.environment.get('allowlistImportStatus') !== 'COMPLETED' || !pm.environment.get('allowlistEntryId')) { console.warn('Skipped: run Prepare Allowlist and use an AVAILABLE, unused email first.'); pm.execution.skipRequest(); }
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('registration request returns generic 202', () => pm.response.to.have.status(202));
+      pm.test('response does not reveal allowlist status', () => pm.expect(pm.response.json().message).to.eql('If this email is eligible, we have sent a link to continue.'));
+    language: text/javascript
+order: 1000

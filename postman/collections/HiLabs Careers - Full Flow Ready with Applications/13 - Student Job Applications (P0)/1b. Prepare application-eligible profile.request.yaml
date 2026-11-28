@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/profile"
+method: PATCH
+headers:
+  If-Match: "{{applicationProfileEtag}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "Postman",
+      "lastName": "Student",
+      "phone": "+15555550123",
+      "headline": "Postman application flow test",
+      "bio": "Test profile prepared for the end-to-end job application workflow.",
+      "location": "Remote",
+      "experienceLevel": "FRESHER"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('application profile update returns 200',()=>pm.response.to.have.status(200));
+      const tag=pm.response.headers.get('ETag'); if(tag) pm.environment.set('applicationProfileEtag',tag);
+    language: text/javascript
+order: 3000

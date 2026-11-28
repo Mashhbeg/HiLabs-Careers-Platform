@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/staff"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{p0StaffEmail}}",
+      "fullName": "Postman P0 Staff",
+      "password": "{{p0StaffPassword}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);pm.environment.set('p0StaffEmail','postman.staff.'+id+'@example.test');pm.environment.set('p0StaffPassword','P0Staff!'+id+'a');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Staff account is created",()=>pm.response.to.have.status(201));
+      pm.environment.set("p0StaffId",pm.response.json().data.id);
+    language: text/javascript
+order: 8000

@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/talent/{{studentId}}/job-invitations"
+method: POST
+headers:
+  "Content-Type": "application/json"
+body:
+  type: json
+  content: |-
+    {
+      "jobId": "{{p1JobId}}",
+      "message": "We would like you to consider applying."
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('22 Invite a discoverable student to apply HTTP status',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data;pm.test('job invitation is saved',()=>{pm.expect(d.studentId).to.eql(pm.environment.get('studentId'));pm.expect(d.status).to.eql('SENT');});
+    language: text/javascript
+order: 22000

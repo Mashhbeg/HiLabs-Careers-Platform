@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/hr-invitations"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{companyHrEmail}}",
+      "membershipRole": "COMPANY_HR",
+      "preApproved": false
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Duplicate invitation returns expected conflict',()=>pm.response.to.have.status(409));
+    language: text/javascript
+order: 13000

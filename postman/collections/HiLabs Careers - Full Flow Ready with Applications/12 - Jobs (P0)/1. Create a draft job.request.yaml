@@ -1,0 +1,63 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{jobCreateIdempotencyKey}}"
+body:
+  type: json
+  content: |-
+    {
+      "title": "Flow Ready Backend Intern {{companyRunId}}",
+      "description": "Build and maintain backend services for the HiLabs Careers platform.",
+      "employmentType": "INTERNSHIP",
+      "workMode": "HYBRID",
+      "locations": [
+        "Hyderabad, Telangana, India"
+      ],
+      "openings": 2,
+      "salary": {
+        "min": "25000.00",
+        "max": "35000.00",
+        "currency": "INR",
+        "period": "MONTH",
+        "visible": true
+      },
+      "skills": [
+        {
+          "skillId": "{{jobSkillId}}",
+          "mandatory": true
+        }
+      ],
+      "minExperienceMonths": 0,
+      "countInternships": false,
+      "eligibility": {
+        "batchYears": [],
+        "programIds": [],
+        "learnerTypes": []
+      },
+      "applicationDeadline": "{{jobApplicationDeadline}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (!pm.environment.get('companyHrAccessToken') || !pm.environment.get('companyBId')) { throw new Error('Run Company Onboarding successfully first.'); }
+      if (!pm.environment.get('jobSkillId')) throw new Error('The Admin Skills step must save jobSkillId first.');
+      const run = pm.environment.get('companyRunId') || pm.variables.replaceIn('{{$guid}}');
+      pm.environment.set('companyRunId', run);
+      pm.environment.set('jobApplicationDeadline', new Date(Date.now()+30*86400000).toISOString());
+      pm.environment.set('jobCreateIdempotencyKey', 'job-create-'+run);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('draft job creation returns 201',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data, etag=pm.response.headers.get('ETag');
+      pm.test('job is saved as DRAFT',()=>{pm.expect(d.status).to.eql('DRAFT');pm.expect(d.id).to.be.a('string');});
+      pm.test('job creation returns an ETag',()=>pm.expect(etag).to.be.a('string').and.not.empty);
+      if(d.id)pm.environment.set('jobId',d.id); if(etag)pm.environment.set('jobEtag',etag);
+    language: text/javascript
+order: 1000

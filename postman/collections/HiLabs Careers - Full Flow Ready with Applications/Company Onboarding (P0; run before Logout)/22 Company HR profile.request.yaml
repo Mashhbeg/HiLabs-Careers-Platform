@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/company-users/me/profile"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Company HR profile returns 200',()=>pm.response.to.have.status(200));
+      pm.test('Recruiter details are present',()=>{pm.expect(pm.response.json().data.designation).to.eql('Talent Partner');pm.expect(pm.response.json().data.membershipRole).to.eql('COMPANY_HR');});
+    language: text/javascript
+order: 22000

@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/membership-requests"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Membership requests return 200',()=>pm.response.to.have.status(200));
+      const rows=pm.response.json().data; pm.test('New HR membership appears',()=>pm.expect(rows.some(x=>x.membershipRequestId===pm.environment.get('companyHrMembershipRequestId'))).to.eql(true));
+    language: text/javascript
+order: 17000

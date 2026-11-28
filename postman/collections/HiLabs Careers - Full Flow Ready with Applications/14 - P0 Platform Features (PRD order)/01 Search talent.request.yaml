@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/talent?limit=10"
+method: GET
+queryParams:
+  limit: "10"
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Talent search returns 200",()=>pm.response.to.have.status(200));
+      const rows=pm.response.json().data||[]; if(rows[0]) pm.environment.set("talentStudentId",rows[0].studentId);
+    language: text/javascript
+order: 1000

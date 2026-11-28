@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/allowlist/imports/{{allowlistImportId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('allowlistImportId')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('import status returns 200', () => pm.response.to.have.status(200));
+      const status = pm.response.json().data.status; pm.environment.set('allowlistImportStatus', status);
+      if (status === 'PROCESSING') { const n = Number(pm.environment.get('allowlistImportPollCount') || '0') + 1; pm.environment.set('allowlistImportPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('allowlist import completes within 30 polls', () => pm.expect(status).to.eql('COMPLETED')); } else { pm.environment.unset('allowlistImportPollCount'); pm.test('allowlist import completed', () => pm.expect(status).to.eql('COMPLETED')); }
+    language: text/javascript
+order: 9000

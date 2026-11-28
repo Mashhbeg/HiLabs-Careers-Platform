@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{allowlistUploadUrl}}"
+method: PUT
+headers:
+  Content-Type: text/csv
+body:
+  type: text
+  content: "{{allowlistCsvPayload}}"
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('allowlistUploadUrl') || !pm.environment.get('allowlistCsvPayload')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const uploaded = [200, 204].includes(pm.response.code); pm.environment.set('allowlistUploadSucceeded', String(uploaded));
+      pm.test('R2 accepts the CSV binary', () => pm.expect(uploaded).to.eql(true));
+    language: text/javascript
+order: 5000

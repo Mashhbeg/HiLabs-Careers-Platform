@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/skills"
+method: PUT
+headers:
+  Content-Type: application/json
+  If-Match: '"stale-etag"'
+body:
+  type: json
+  content: |-
+    {
+      "skillIds": []
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('stale skills ETag returns 412', () => pm.response.to.have.status(412));
+    language: text/javascript
+order: 17000

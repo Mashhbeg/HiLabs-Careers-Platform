@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/notifications/preferences"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('28 Read my notification preferences HTTP status',()=>pm.response.to.have.status(200));
+      pm.environment.set('p1NotificationPrefsEtag',pm.response.headers.get('ETag'));pm.test('preferences include channel settings',()=>{const d=pm.response.json().data;pm.expect(d.email).to.be.a('boolean');pm.expect(d.inApp).to.be.a('boolean');});
+    language: text/javascript
+order: 28000

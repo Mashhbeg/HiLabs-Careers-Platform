@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/hr-invitations/{{companyHrInviteToken}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HR invitation preview succeeds',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data; pm.test('Invite keeps email locked and names company',()=>{pm.expect(d.invitedEmail).to.eql(pm.environment.get('companyHrEmail'));pm.expect(d.companyName).to.include(pm.environment.get('companyRunId'));});
+    language: text/javascript
+order: 15000

@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/sessions"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('01 List my active and revoked sessions HTTP status',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data||[]; pm.test('sessions list contains this user sessions',()=>pm.expect(d).to.be.an('array')); if(d[0]) pm.environment.set('p1SessionId',d[0].sessionId);
+      pm.test('session id captured for revoke',()=>pm.expect(pm.environment.get('p1SessionId')).to.be.a('string').and.not.empty);
+    language: text/javascript
+order: 1000

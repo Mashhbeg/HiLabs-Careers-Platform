@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/student-registrations/{{registrationToken}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('registrationToken')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('registration token is valid', () => pm.response.to.have.status(200));
+      const matches = pm.response.code === 200 && pm.response.json().data.email === pm.environment.get('onboardingEmail').toLowerCase(); pm.environment.set('registrationPreviewValid', String(matches));
+      pm.test('preview email matches allowlist email', () => pm.expect(matches).to.eql(true));
+    language: text/javascript
+order: 3000

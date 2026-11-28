@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/profile"
+method: PATCH
+headers:
+  Content-Type: application/json
+  If-Match: "{{profileEtag}}"
+body:
+  type: json
+  content: |-
+    {
+      "experienceYears": 2
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('unknown profile field returns 422', () => pm.response.to.have.status(422));
+    language: text/javascript
+order: 4000

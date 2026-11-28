@@ -1,0 +1,66 @@
+$kind: collection
+description: Copy of the passing Jobs flow with a Student Job Applications folder added before Logout. Applies for the job created during the run, reviews it as company HR, then withdraws the application and closes the job. Run after applying backend/sql/012_job_applications.sql.
+variables:
+  baseUrl: http://localhost:3000
+  testEmail: ""
+  testPassword: PostmanStudent!234
+  verificationToken: ""
+  accessToken: ""
+  studentId: ""
+  profileEtag: ""
+  educationId: ""
+  experienceId: ""
+  projectId: ""
+  skillId: ""
+  skillIds: "[]"
+  skillsEtag: ""
+  skillsPayload: ""
+  hrAccessToken: ""
+  adminSkillName: ""
+  certificationId: ""
+  completionBeforeCertifications: ""
+  resumeFilename: sample-resume.pdf
+  resumeContentType: application/pdf
+  resumeSizeBytes: "603"
+  fileId: ""
+  uploadUrl: ""
+  resumeId: ""
+  downloadUrl: ""
+  resumeUploadIdempotencyKey: ""
+  resumeUploadSucceeded: "false"
+  resumeScanClean: "false"
+  resumeScanPollCount: "0"
+  resumeListed: "false"
+  resumeCurrent: "false"
+  onboardingEmail: postman.student3@example.test
+  revocationEmail: postman.revoke1@example.test
+  registrationToken: ""
+  firstName: Postman
+  lastName: Student
+  programCode: POSTMAN-TEST
+  programId: ""
+  allowlistFileId: ""
+  allowlistSizeBytes: "235"
+  allowlistUploadUrl: ""
+  allowlistUploadIdempotencyKey: ""
+  allowlistImportId: ""
+  allowlistImportIdempotencyKey: ""
+  allowlistImportStatus: ""
+  allowlistEntryId: ""
+  revocationEntryId: ""
+  allowlistUploadSucceeded: "false"
+  allowlistScanClean: "false"
+  registrationPreviewValid: "false"
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      const configuredBaseUrl = pm.environment.get('baseUrl') || pm.collectionVariables.get('baseUrl');
+      if (!configuredBaseUrl) throw new Error('Set baseUrl in the selected Postman environment.');
+      pm.environment.set('baseUrl', configuredBaseUrl.replace(/\/+$/, ''));
+    language: text/javascript
+auth:
+  - id: 76b2a543-d786-4f2f-82ba-83758afc2efc
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{accessToken}}"

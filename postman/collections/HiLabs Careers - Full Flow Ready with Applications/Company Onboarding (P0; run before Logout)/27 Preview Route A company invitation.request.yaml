@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/company-registration-invitations/{{companyAInviteToken}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Route A invitation preview succeeds',()=>pm.response.to.have.status(200));
+      pm.test('Invitation remains pending',()=>pm.expect(pm.response.json().data.status).to.eql('PENDING'));
+    language: text/javascript
+order: 27000

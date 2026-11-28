@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/hr-invitations"
+method: POST
+headers:
+  "Content-Type": "application/json"
+  "Idempotency-Key": "p1-hr-invite-{{companyRunId}}"
+body:
+  type: json
+  content: |-
+    {
+      "email": "company.p1.hr.{{companyRunId}}@example.test",
+      "membershipRole": "COMPANY_HR",
+      "preApproved": false
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('14 Create temporary HR invitation (P1 fixture) HTTP status',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data;pm.environment.set('p1HrInvitationId',d.invitationId);pm.test('temporary invitation is pending',()=>pm.expect(d.status).to.eql('PENDING'));
+    language: text/javascript
+order: 14000

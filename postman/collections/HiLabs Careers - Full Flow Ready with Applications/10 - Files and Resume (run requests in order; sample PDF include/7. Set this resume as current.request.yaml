@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/resumes/{{resumeId}}/current"
+method: PUT
+scripts:
+  - type: beforeRequest
+    code: if (pm.environment.get('resumeListed') !== 'true') pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: const current=pm.response.code===200 && pm.response.json().data.isCurrent===true; pm.environment.set('resumeCurrent',String(current)); pm.test('resume becomes current',()=>pm.expect(current).to.eql(true));
+    language: text/javascript
+order: 7000

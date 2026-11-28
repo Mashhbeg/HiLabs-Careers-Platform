@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/preferences"
+method: PUT
+headers:
+  Content-Type: application/json
+  If-Match: "{{p0PreferencesEtag}}"
+body:
+  type: json
+  content: |-
+    {
+      "jobAlerts": true,
+      "applicationUpdates": true,
+      "productUpdates": false,
+      "email": true,
+      "inApp": true
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if(!pm.environment.get('p0PreferencesEtag')) throw new Error('Run Read student preferences first.');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Preference update returns 200",()=>pm.response.to.have.status(200));
+      const tag=pm.response.headers.get("ETag"); if(tag)pm.environment.set("p0PreferencesEtag",tag);
+    language: text/javascript
+order: 7000

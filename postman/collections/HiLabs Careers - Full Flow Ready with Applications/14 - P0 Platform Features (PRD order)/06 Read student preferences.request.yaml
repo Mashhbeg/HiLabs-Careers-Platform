@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/preferences"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Preference read returns 200",()=>pm.response.to.have.status(200));
+      const tag=pm.response.headers.get("ETag"); if(tag)pm.environment.set("p0PreferencesEtag",tag);
+    language: text/javascript
+order: 6000

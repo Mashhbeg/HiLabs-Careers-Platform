@@ -1,0 +1,3 @@
+$kind: collection
+description: "PRD 7.7 P0 flow: company HR creates, edits and publishes a job; student searches and reads it; company HR closes it. Requires SQL migration 011_jobs.sql."
+order: 15000

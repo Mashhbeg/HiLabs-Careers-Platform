@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/experiences"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "companyName": "Example Company"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('missing experience fields return 422', () => pm.response.to.have.status(422));
+    language: text/javascript
+order: 9000

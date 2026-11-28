@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/company-registration-invitations?limit=20"
+method: GET
+queryParams:
+  limit: "20"
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Invitation list returns 200",()=>pm.response.to.have.status(200));
+    language: text/javascript
+order: 8000

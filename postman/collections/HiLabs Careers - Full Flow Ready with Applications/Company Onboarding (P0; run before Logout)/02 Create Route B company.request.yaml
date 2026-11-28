@@ -1,0 +1,34 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies"
+method: POST
+headers:
+  Idempotency-Key: company-b-{{companyRunId}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Flow Company B {{companyRunId}}",
+      "website": "https://company-b.example.test",
+      "location": "Hyderabad, India",
+      "emailDomains": [
+        "company-b.example.test"
+      ],
+      "admin": {
+        "name": "Flow Admin B",
+        "email": "{{companyBEmail}}"
+      },
+      "verificationChecklist": {
+        "websiteChecked": true,
+        "linkedinChecked": true,
+        "gstinChecked": false
+      },
+      "note": "Company onboarding API flow"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Route B company created',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data; pm.test('New company is ACTIVE',()=>pm.expect(d.status).to.eql('ACTIVE')); pm.environment.set('companyBId',d.companyId||'');
+    language: text/javascript
+order: 2000

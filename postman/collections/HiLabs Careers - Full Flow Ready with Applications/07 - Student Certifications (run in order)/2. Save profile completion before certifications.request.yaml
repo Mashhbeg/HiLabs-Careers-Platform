@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/profile/completion"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('completion baseline returns 200', () => pm.response.to.have.status(200));
+      pm.environment.set('completionBeforeCertifications', String(pm.response.json().data.percentage));
+    language: text/javascript
+order: 2000

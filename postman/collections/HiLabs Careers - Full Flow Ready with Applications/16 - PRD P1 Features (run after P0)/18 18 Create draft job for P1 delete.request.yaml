@@ -1,0 +1,44 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs"
+method: POST
+headers:
+  "Content-Type": "application/json"
+  "Idempotency-Key": "p1-draft-{{companyRunId}}"
+body:
+  type: json
+  content: |-
+    {
+      "title": "P1 draft deletion {{companyRunId}}",
+      "description": "P1 draft delete flow fixture.",
+      "employmentType": "INTERNSHIP",
+      "workMode": "HYBRID",
+      "locations": [
+        "Hyderabad"
+      ],
+      "openings": 1,
+      "skills": [
+        {
+          "skillId": "{{jobSkillId}}",
+          "mandatory": true
+        }
+      ],
+      "minExperienceMonths": 0,
+      "countInternships": false,
+      "eligibility": {
+        "batchYears": [],
+        "programIds": [],
+        "learnerTypes": []
+      },
+      "applicationDeadline": "{{jobApplicationDeadline}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('18 Create draft job for P1 delete HTTP status',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data;pm.environment.set('p1DraftJobId',d.id);pm.test('fixture job is a draft',()=>pm.expect(d.status).to.eql('DRAFT'));
+    language: text/javascript
+order: 18000

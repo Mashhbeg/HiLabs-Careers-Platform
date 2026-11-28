@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/members/{{companyHrId}}"
+method: PATCH
+headers:
+  "Content-Type": "application/json"
+body:
+  type: json
+  content: |-
+    {
+      "role": "COMPANY_HR"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('13 Restore company HR role HTTP status',()=>pm.response.to.have.status(200));
+      pm.test('company HR role restored',()=>pm.expect(pm.response.json().data.role).to.eql('COMPANY_HR'));
+    language: text/javascript
+order: 13000

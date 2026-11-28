@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/allowlist/{{revocationEntryId}}/revoke"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Revoked from Postman local test"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: if (pm.environment.get('runOptionalAllowlistRevocation') !== 'true' || !pm.environment.get('revocationEntryId')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('allowlist entry was revoked', () => pm.response.to.have.status(201));
+      pm.test('entry status is REVOKED', () => pm.expect(pm.response.json().data.status).to.eql('REVOKED'));
+    language: text/javascript
+order: 1000

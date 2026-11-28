@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/student-registrations/complete"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "token": "{{registrationToken}}",
+      "password": "{{testPassword}}",
+      "firstName": "{{firstName}}",
+      "lastName": "{{lastName}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: "if (pm.environment.get('registrationPreviewValid') !== 'true') { console.warn('Skipped: preview a valid registration token first.'); pm.execution.skipRequest(); }"
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('registration completes', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data; pm.environment.set('accessToken', d.accessToken); pm.environment.set('studentId', d.user.id); pm.environment.set('testEmail', d.user.email);
+      pm.test('new account is verified student', () => { pm.expect(d.user.role).to.eql('STUDENT'); pm.expect(d.user.emailVerified).to.eql(true); });
+    language: text/javascript
+order: 4000

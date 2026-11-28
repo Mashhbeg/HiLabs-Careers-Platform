@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/student/profile"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Postman Duplicate Profile"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{applicationStudentToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Duplicate legacy profile returns 409",()=>pm.response.to.have.status(409));
+    language: text/javascript
+order: 17000

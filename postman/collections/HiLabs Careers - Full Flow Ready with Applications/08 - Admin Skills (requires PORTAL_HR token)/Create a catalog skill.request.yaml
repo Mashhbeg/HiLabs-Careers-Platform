@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/skills"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{adminSkillName}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: beforeRequest
+    code: "if (!pm.environment.get('hrAccessToken')) { console.warn('Skipped: set hrAccessToken to a PORTAL_HR access token to run this request.'); pm.execution.skipRequest(); } pm.environment.set('adminSkillName', `Postman Test Skill ${pm.variables.replaceIn('{{$guid}}')}`);"
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('admin creates catalog skill', () => pm.response.to.have.status(201));
+      pm.test('created skill has id and name', () => { const data = pm.response.json().data; pm.expect(data.id).to.be.a('string'); pm.expect(data.name).to.eql(pm.environment.get('adminSkillName')); });
+      const skill = pm.response.json().data; if (skill?.id) pm.environment.set('jobSkillId', skill.id);
+    language: text/javascript
+order: 2000

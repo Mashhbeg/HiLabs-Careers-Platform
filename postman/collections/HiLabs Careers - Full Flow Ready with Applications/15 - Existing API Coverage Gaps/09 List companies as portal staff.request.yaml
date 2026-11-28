@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies?limit=20"
+method: GET
+queryParams:
+  limit: "20"
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Company list returns 200",()=>pm.response.to.have.status(200));
+    language: text/javascript
+order: 9000

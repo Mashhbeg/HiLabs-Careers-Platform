@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/notifications?limit=20"
+method: GET
+queryParams:
+  limit: "20"
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Notification list returns 200",()=>pm.response.to.have.status(200));
+      const rows=pm.response.json().data||[]; if(rows[0])pm.environment.set("p0NotificationId",rows[0].id);
+    language: text/javascript
+order: 3000

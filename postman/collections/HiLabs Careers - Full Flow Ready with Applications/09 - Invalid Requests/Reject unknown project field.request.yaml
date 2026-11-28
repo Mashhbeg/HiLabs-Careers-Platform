@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/projects/00000000-0000-4000-8000-000000000000"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "demoLink": "https://example.test"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('unknown project field returns 422', () => pm.response.to.have.status(422));
+    language: text/javascript
+order: 14000

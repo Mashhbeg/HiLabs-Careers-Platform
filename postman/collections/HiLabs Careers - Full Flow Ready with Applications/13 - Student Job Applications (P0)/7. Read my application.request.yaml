@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/applications/{{applicationId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('student can read own application',()=>pm.response.to.have.status(200)); pm.test('application belongs to this student',()=>pm.expect(pm.response.json().data.studentId).to.eql(pm.environment.get('studentId'))); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));
+    language: text/javascript
+order: 11000

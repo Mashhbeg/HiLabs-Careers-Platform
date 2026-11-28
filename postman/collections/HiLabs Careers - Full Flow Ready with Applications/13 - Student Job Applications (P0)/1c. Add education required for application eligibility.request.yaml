@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/educations"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "institution": "Example University",
+      "degree": "Bachelor's",
+      "fieldOfStudy": "Computer Science",
+      "startDate": "2023-09-01",
+      "endDate": null,
+      "grade": "A"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('application education record is created',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data; pm.test('education response includes an ID',()=>pm.expect(d.id).to.be.a('string').and.not.empty);
+    language: text/javascript
+order: 4000

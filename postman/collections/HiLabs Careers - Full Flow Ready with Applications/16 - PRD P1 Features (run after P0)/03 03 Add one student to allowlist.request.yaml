@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/student-allowlist"
+method: POST
+headers:
+  "Content-Type": "application/json"
+body:
+  type: json
+  content: |-
+    {
+      "email": "postman.p1.{{testRunId}}@example.test",
+      "firstName": "P1",
+      "lastName": "Student",
+      "learnerType": "PLACEMENT_SUPPORT"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('03 Add one student to allowlist HTTP status',()=>pm.response.to.have.status(201));
+      const d=pm.response.json().data; pm.environment.set('p1AllowlistEntryId',d.id); pm.test('allowlist row is available',()=>{pm.expect(d.status).to.eql('AVAILABLE');pm.expect(d.learnerType).to.eql('PLACEMENT_SUPPORT');});
+    language: text/javascript
+order: 3000

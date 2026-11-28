@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{p1JobId}}/publication"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('21 Publish P1 job fixture using existing publication API HTTP status',()=>pm.response.to.have.status(201));
+      pm.test('fixture job published for P1 requests',()=>pm.expect(pm.response.json().data.status).to.eql('PUBLISHED'));
+    language: text/javascript
+order: 21000

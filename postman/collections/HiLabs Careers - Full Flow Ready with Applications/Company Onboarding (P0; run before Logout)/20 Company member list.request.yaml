@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/members"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Company member list returns 200',()=>pm.response.to.have.status(200));
+      const rows=pm.response.json().data;pm.test('Both Admin and HR are members',()=>{pm.expect(rows.some(x=>x.role==='COMPANY_ADMIN')).to.eql(true);pm.expect(rows.some(x=>x.role==='COMPANY_HR')).to.eql(true);});
+    language: text/javascript
+order: 20000

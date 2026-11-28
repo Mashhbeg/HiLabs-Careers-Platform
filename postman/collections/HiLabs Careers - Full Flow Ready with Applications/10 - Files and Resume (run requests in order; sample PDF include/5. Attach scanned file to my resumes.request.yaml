@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/resumes"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: postman-resume-{{fileId}}
+body:
+  type: json
+  content: |-
+    {
+      "fileId": "{{fileId}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: "if (pm.environment.get('resumeScanClean') !== 'true') { console.warn('Skipped: attach only a READY/CLEAN file.'); pm.execution.skipRequest(); }"
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('resume is created', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.environment.set('resumeId', d.id);
+      pm.environment.set('resumeListed','false'); pm.environment.set('resumeCurrent','false');
+    language: text/javascript
+order: 5000

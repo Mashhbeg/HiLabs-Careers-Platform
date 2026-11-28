@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/resend-verification"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{onboardingEmail}}"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test("Legacy resend returns 201",()=>pm.response.to.have.status(201));
+    language: text/javascript
+order: 7000

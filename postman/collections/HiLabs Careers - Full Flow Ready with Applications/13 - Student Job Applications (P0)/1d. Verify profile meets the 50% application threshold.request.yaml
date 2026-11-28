@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/profile/completion"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('profile completion returns 200',()=>pm.response.to.have.status(200));
+      const d=pm.response.json().data; pm.test('profile is at least 50% complete to apply',()=>pm.expect(d.percentage).to.be.at.least(50)); pm.environment.set('applicationProfileCompletion',String(d.percentage));
+    language: text/javascript
+order: 5000

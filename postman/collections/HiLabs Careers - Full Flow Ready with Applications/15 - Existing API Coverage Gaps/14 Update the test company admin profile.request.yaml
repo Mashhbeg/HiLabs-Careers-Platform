@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/company-users/me/profile"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fullName": "Postman Company Admin",
+      "designation": "Company Administrator",
+      "phone": "+919876543210"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyBAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Company user profile update returns 200",()=>pm.response.to.have.status(200));
+    language: text/javascript
+order: 14000

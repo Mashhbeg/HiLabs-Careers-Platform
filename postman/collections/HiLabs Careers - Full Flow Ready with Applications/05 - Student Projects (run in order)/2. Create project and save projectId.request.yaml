@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/projects"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Postman portfolio project",
+      "description": "A test project created by the HiLabs Careers Postman collection.",
+      "projectUrl": "https://example.test/project",
+      "repositoryUrl": "https://example.test/repository",
+      "startDate": "2024-01-01",
+      "endDate": "2024-06-30"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('project create returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      const id = body?.data?.id ?? body?.data?.projectId ?? body?.projectId;
+      pm.test('create response includes project id', () => pm.expect(id).to.be.a('string').and.not.empty);
+      if (id) pm.environment.set('projectId', id);
+    language: text/javascript
+order: 2000
