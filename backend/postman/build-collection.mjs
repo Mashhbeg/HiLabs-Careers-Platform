@@ -43,7 +43,11 @@ const makeRequest = (
 ) => {
   const request = {
     method,
-    header: [...(body || bodyRaw ? [{ key: 'Content-Type', value: 'application/json' }] : []), ...headers],
+    header: [
+      ...(body || bodyRaw ? [{ key: 'Content-Type', value: 'application/json' }] : []),
+      ...(path.includes('/dev/mailbox') ? [{ key: 'x-postman-mailbox-key', value: '{{postmanMailboxKey}}' }] : []),
+      ...headers,
+    ],
     url: path.startsWith('{{') ? path : `{{baseUrl}}${path}`,
   };
   if (body || bodyRaw) {
@@ -92,7 +96,7 @@ const collection = {
     _postman_id: '9d3fa4d2-3ab7-4a4c-9f48-8d166ad7a4ab',
     name: 'HiLabs Careers - Flow Ready',
     description:
-      'Flow-ready local API collection. Start with 01 - Prepare allowlist. Then run 02 - Complete student registration; the local development mailbox automatically supplies the token when DEV_MAILBOX=true. Continue through Authentication and the remaining folders in order. The Files and Resume folder embeds its sample PDF in the request body and waits for a clean scan. Use a development/test database only. Keep Postman cookies enabled for refresh/logout.',
+      'Flow-ready API collection. Start with 01 - Prepare allowlist, then continue through the folders in order. Local runs use DEV_MAILBOX=true and ClamAV. For a Render free-tier test deployment, configure FILE_SCAN_PROVIDER=cloudmersive and CLOUDMERSIVE_API_KEY. Also set POSTMAN_MAILBOX_ENABLED=true and DEV_MAILBOX=true, configure a private POSTMAN_MAILBOX_API_KEY of at least 32 characters, set POSTMAN_EMAIL_TEST_MODE=true and RESEND_TEST_RECIPIENT to your Gmail, and enter the key as postmanMailboxKey in this environment. Keep NODE_ENV=production. Use a test database and keep Postman cookies enabled for refresh/logout.',
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
   },
   auth: bearer(),
@@ -763,6 +767,7 @@ const environment = {
   name: 'HiLabs Careers - Flow Ready',
   values: [
     { key: 'baseUrl', value: 'http://localhost:3000', type: 'default', enabled: true },
+    { key: 'postmanMailboxKey', value: '', type: 'secret', enabled: true },
     { key: 'hrEmail', value: 'codex-hr-65f4270ab2d5@example.test', type: 'default', enabled: true },
     { key: 'hrLoginPassword', value: 'PostmanTest!234', type: 'secret', enabled: true },
     { key: 'testEmail', value: '', type: 'default', enabled: true },

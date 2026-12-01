@@ -11,6 +11,8 @@ export class ResendEmailProvider implements EmailProvider {
       process.env.NODE_ENV !== 'production' && process.env.DEV_MAILBOX === 'true';
     const testRecipient = process.env.RESEND_TEST_RECIPIENT?.trim().toLowerCase();
     const hasGmailSink = Boolean(testRecipient && /^[a-z0-9._%+-]+@gmail\.com$/i.test(testRecipient));
+    const postmanEmailTestMode =
+      process.env.NODE_ENV === 'production' && process.env.POSTMAN_EMAIL_TEST_MODE === 'true';
 
     if (devMailboxEnabled && !hasGmailSink) {
       console.info(`[development email] to=${message.to} subject=${message.subject}\n${message.text}`);
@@ -19,7 +21,15 @@ export class ResendEmailProvider implements EmailProvider {
 
     const apiKey = process.env.RESEND_API_KEY?.trim();
     const from = process.env.RESEND_FROM_EMAIL?.trim();
-    const deliveryRecipient = devMailboxEnabled ? testRecipient! : message.to;
+    // In the opt-in hosted Postman test mode, route synthetic .test mailboxes
+    // to the configured Gmail sink. Real Gmail recipients continue to receive
+    // their own messages directly.
+    const isSyntheticTestAddress = /@(?:[a-z0-9-]+\.)*example\.test$/i.test(message.to);
+    const useGmailSink = devMailboxEnabled || (postmanEmailTestMode && isSyntheticTestAddress);
+    if (postmanEmailTestMode && isSyntheticTestAddress && !hasGmailSink) {
+      throw new ServiceUnavailableException('Postman email test mode requires a Gmail RESEND_TEST_RECIPIENT');
+    }
+    const deliveryRecipient = useGmailSink && hasGmailSink ? testRecipient! : message.to;
 
     if (!apiKey || !from) {
       throw new ServiceUnavailableException('Email delivery is not configured');

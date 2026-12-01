@@ -474,7 +474,7 @@ export class FilesService implements OnModuleInit {
         await this.rejectFile(file.id, 'ERROR');
         return;
       }
-      await this.scanWithClamAv(bytes);
+      await this.scanFile(file, bytes);
       await this.database.query(
         `UPDATE public.files
          SET status = 'READY', virus_scan_status = 'CLEAN',
@@ -483,7 +483,7 @@ export class FilesService implements OnModuleInit {
         [file.id],
       );
     } catch (error) {
-      const infected = (error as { clamavInfected?: boolean })?.clamavInfected === true;
+      const infected = (error as { virusDetected?: boolean })?.virusDetected === true;
       if (infected) {
         await this.rejectFile(fileId, 'INFECTED');
         return;
@@ -508,6 +508,56 @@ export class FilesService implements OnModuleInit {
     );
   }
 
+  private scanFile(file: FileRow, bytes: Buffer): Promise<void> {
+    const provider = (process.env.FILE_SCAN_PROVIDER || 'clamav').trim().toLowerCase();
+    if (provider === 'clamav') return this.scanWithClamAv(bytes);
+    if (provider === 'cloudmersive') return this.scanWithCloudmersive(file, bytes);
+    throw new ServiceUnavailableException('File scan provider is not supported');
+  }
+
+  private async scanWithCloudmersive(file: FileRow, bytes: Buffer): Promise<void> {
+    if (process.env.NODE_ENV === 'production' && process.env.POSTMAN_EMAIL_TEST_MODE !== 'true') {
+      throw new ServiceUnavailableException('Cloudmersive scanning is restricted to the enabled Postman test deployment');
+    }
+    const apiKey = process.env.CLOUDMERSIVE_API_KEY?.trim();
+    if (!apiKey) throw new ServiceUnavailableException('Cloudmersive virus scanning is not configured');
+
+    const form = new FormData();
+    form.append(
+      'inputFile',
+      new Blob([new Uint8Array(bytes)], { type: file.contentType }),
+      file.filename,
+    );
+
+    let response: Response;
+    try {
+      response = await fetch('https://api.cloudmersive.com/virus/scan/file', {
+        method: 'POST',
+        headers: { Apikey: apiKey },
+        body: form,
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      throw new ServiceUnavailableException('Cloudmersive virus scanner is unavailable');
+    }
+    if (!response.ok) {
+      throw new ServiceUnavailableException(`Cloudmersive virus scanner returned HTTP ${response.status}`);
+    }
+
+    let result: { CleanResult?: unknown; FoundViruses?: unknown };
+    try {
+      result = await response.json() as { CleanResult?: unknown; FoundViruses?: unknown };
+    } catch {
+      throw new ServiceUnavailableException('Cloudmersive virus scanner returned an invalid response');
+    }
+    if (typeof result.CleanResult !== 'boolean') {
+      throw new ServiceUnavailableException('Cloudmersive virus scanner returned no clean verdict');
+    }
+    if (!result.CleanResult) {
+      throw Object.assign(new Error('Cloudmersive detected a threat in the uploaded file'), { virusDetected: true });
+    }
+  }
+
   private scanWithClamAv(bytes: Buffer): Promise<void> {
     const host = process.env.CLAMAV_HOST || '127.0.0.1';
     const port = Number(process.env.CLAMAV_PORT || 3310);
@@ -524,7 +574,7 @@ export class FilesService implements OnModuleInit {
         socket.destroy();
         if (error) reject(error);
         else if (response.includes('FOUND')) {
-          reject(Object.assign(new Error('ClamAV detected malware'), { clamavInfected: true }));
+          reject(Object.assign(new Error('ClamAV detected malware'), { virusDetected: true }));
         } else if (response.includes('OK')) resolve();
         else reject(new Error(`Unexpected ClamAV response: ${response}`));
       };

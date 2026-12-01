@@ -19,7 +19,7 @@ A portfolio project for a careers platform that supports student profiles, compa
 - **Database:** Supabase-hosted PostgreSQL (or another PostgreSQL instance)
 - **Email:** Resend
 - **File storage:** Cloudflare R2, using the S3-compatible API
-- **File scanning:** ClamAV
+- **File scanning:** ClamAV locally; optional Cloudmersive Virus Scan API for Render's free tier
 - **API workflow:** Postman
 - **Frontend:** React and Vite starter scaffold
 
@@ -72,11 +72,13 @@ The main exported collection is `backend/postman/HiLabs Careers - Full Flow Read
 
 ### File scanning service
 
-To start the ClamAV service defined by the backend compose file, run from the repository root:
+For local development, start the ClamAV service defined by the backend compose file from the repository root:
 
 ```powershell
 docker compose -f backend/docker-compose.files.yml up -d
 ```
+
+Render's free web service has 512 MB RAM, which is not enough for ClamAV's signature database. For a no-cost Render test deployment, the backend also supports Cloudmersive by setting `FILE_SCAN_PROVIDER=cloudmersive` and `CLOUDMERSIVE_API_KEY` in the Render environment. The free account provides a limited monthly quota; each uploaded file is sent to Cloudmersive for scanning. Keep this provider opt-in and use test files unless you have decided to send other files to the service. Setup details are in `backend/postman/RENDER-POSTMAN-SETUP.md`.
 
 ## Run the Postman workflow
 

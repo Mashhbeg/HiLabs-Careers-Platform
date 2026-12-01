@@ -75,7 +75,13 @@ export class DevMailboxService {
   }
 
   private isEnabled() {
-    return process.env.NODE_ENV !== 'production' && process.env.DEV_MAILBOX === 'true';
+    if (process.env.DEV_MAILBOX !== 'true') return false;
+    if (process.env.NODE_ENV !== 'production') return true;
+
+    // Production mailbox access is reserved for an explicitly enabled Postman
+    // test deployment. The controller separately requires the matching secret.
+    return process.env.POSTMAN_MAILBOX_ENABLED === 'true'
+      && (process.env.POSTMAN_MAILBOX_API_KEY?.length ?? 0) >= 32;
   }
 
   private pruneExpired() {

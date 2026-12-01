@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "f28c6c3a-94de-4cf0-8ce8-0e4cfb938c15",
     "name": "HiLabs Careers - Full Flow Ready with Applications",
-    "description": "Copy of the passing Jobs flow with a Student Job Applications folder added before Logout. Applies for the job created during the run, reviews it as company HR, then withdraws the application and closes the job. Run after applying backend/sql/012_job_applications.sql. Includes 20 unique PRD P1 endpoints in folder 16 - PRD P1 Features.",
+    "description": "Full flow collection. For local testing, use DEV_MAILBOX=true and ClamAV. For a Render free-tier test deployment, follow RENDER-POSTMAN-SETUP.md: use the opt-in Cloudmersive scanner in Postman test mode, and set postmanMailboxKey for the protected mail-token requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -801,7 +801,14 @@
           "name": "2. Fetch newest registration token automatically",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-postman-mailbox-key",
+                "value": "{{postmanMailboxKey}}",
+                "type": "text",
+                "enabled": true
+              }
+            ],
             "url": "{{baseUrl}}/dev/mailbox?email={{onboardingEmailEncoded}}",
             "auth": {
               "type": "noauth"
@@ -3504,7 +3511,14 @@
               "type": "noauth"
             },
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-postman-mailbox-key",
+                "value": "{{postmanMailboxKey}}",
+                "type": "text",
+                "enabled": true
+              }
+            ],
             "url": "{{baseUrl}}/dev/mailbox?to={{companyBEmail}}&template=account_activation"
           },
           "event": [
@@ -3912,7 +3926,14 @@
               "type": "noauth"
             },
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-postman-mailbox-key",
+                "value": "{{postmanMailboxKey}}",
+                "type": "text",
+                "enabled": true
+              }
+            ],
             "url": "{{baseUrl}}/dev/mailbox?to={{companyHrEmail}}&template=hr_invitation"
           },
           "event": [
@@ -4347,7 +4368,14 @@
               "type": "noauth"
             },
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-postman-mailbox-key",
+                "value": "{{postmanMailboxKey}}",
+                "type": "text",
+                "enabled": true
+              }
+            ],
             "url": "{{baseUrl}}/dev/mailbox?to={{companyContactEmail}}&template=company_registration_invitation"
           },
           "event": [
@@ -4582,7 +4610,14 @@
               "type": "noauth"
             },
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-postman-mailbox-key",
+                "value": "{{postmanMailboxKey}}",
+                "type": "text",
+                "enabled": true
+              }
+            ],
             "url": "{{baseUrl}}/dev/mailbox?to={{companyRevokeEmail}}&template=company_registration_invitation"
           },
           "event": [
@@ -6426,7 +6461,14 @@
           "name": "17 Retrieve password reset token from development mailbox",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-postman-mailbox-key",
+                "value": "{{postmanMailboxKey}}",
+                "type": "text",
+                "enabled": true
+              }
+            ],
             "url": "{{baseUrl}}/dev/mailbox?to={{onboardingEmailEncoded}}&template=password_reset",
             "auth": {
               "type": "noauth"

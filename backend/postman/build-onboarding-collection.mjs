@@ -14,7 +14,10 @@ const bearer = (variable) => ({
 const noAuth = { type: 'noauth' };
 
 function request(name, method, path, options = {}) {
-  const headers = [...(options.headers ?? [])];
+  const headers = [
+    ...(path.includes('/dev/mailbox') ? [{ key: 'x-postman-mailbox-key', value: '{{postmanMailboxKey}}' }] : []),
+    ...(options.headers ?? []),
+  ];
   const result = {
     name,
     request: {
@@ -48,7 +51,7 @@ const student = bearer('accessToken');
 const collection = {
   info: {
     name: 'HiLabs Careers - Flow Ready Onboarding',
-    description: 'Run Prepare Allowlist first. The request generates and uploads a fresh two-row CSV with unique registration and revocation test emails; no file picker is needed. With DEV_MAILBOX=true in the local backend, registration token retrieval is automatic.',
+    description: 'Run Prepare Allowlist first. It generates and uploads a fresh two-row CSV. For a Render free-tier test deployment, keep NODE_ENV=production, set FILE_SCAN_PROVIDER=cloudmersive and CLOUDMERSIVE_API_KEY, and enable DEV_MAILBOX=true, POSTMAN_MAILBOX_ENABLED=true, POSTMAN_MAILBOX_API_KEY (32+ random characters), and POSTMAN_EMAIL_TEST_MODE=true. Set RESEND_TEST_RECIPIENT to your Gmail and enter the same mailbox key as postmanMailboxKey in the selected Postman environment.',
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
   },
   variable: [
@@ -61,6 +64,7 @@ const collection = {
     { key: 'testRunId', value: '' },
     { key: 'allowlistCsvPayload', value: '' },
     { key: 'registrationToken', value: '' },
+    { key: 'postmanMailboxKey', value: '' },
     { key: 'testPassword', value: 'PostmanStudent!234' },
     { key: 'firstName', value: 'Postman' },
     { key: 'lastName', value: 'Student' },
@@ -178,7 +182,7 @@ const collection = {
     },
     {
       name: '02 - Complete student registration (run after allowlist import)',
-      description: 'The signup request deliberately returns a generic response. The next request reads its token from the local development mailbox; requires DEV_MAILBOX=true in the backend environment.',
+      description: 'The signup request deliberately returns a generic response. The next request fetches its token from the development mailbox. For Render, enable the protected Postman mailbox with POSTMAN_MAILBOX_ENABLED=true and POSTMAN_MAILBOX_API_KEY; the request sends postmanMailboxKey from your selected environment. Synthetic example.test emails are forwarded to RESEND_TEST_RECIPIENT.',
       item: [
         request('1. Request student registration link', 'POST', '/api/v1/student-registrations', { auth: noAuth, pre: [
           "['registrationToken','registrationPreviewValid'].forEach((key) => pm.environment.unset(key));",
@@ -233,7 +237,7 @@ const environment = {
   values: collection.variable.map(({ key, value }) => ({
     key,
     value,
-    type: ['hrAccessToken', 'accessToken', 'registrationToken', 'allowlistUploadUrl'].includes(key) ? 'secret' : 'default',
+    type: ['hrAccessToken', 'accessToken', 'registrationToken', 'allowlistUploadUrl', 'postmanMailboxKey'].includes(key) ? 'secret' : 'default',
     enabled: true,
   })),
   _postman_variable_scope: 'environment',
