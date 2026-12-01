@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/applications/{{applicationId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{accessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('withdrawal history returns 200',()=>pm.response.to.have.status(200));
+      pm.test('withdrawal reason and note are saved in history',()=>{const h=pm.response.json().data.history;const last=h[h.length-1];pm.expect(last.toStage).to.eql('WITHDRAWN');pm.expect(last.reasonCode).to.eql('NOT_INTERESTED');pm.expect(last.messageToCandidate).to.eql('Withdrawing from this role for the full-flow contract check.');});
+    language: text/javascript
+order: 20000

@@ -4,17 +4,22 @@ import type { EmailMessage, EmailProvider } from './email-provider.js';
 @Injectable()
 export class ResendEmailProvider implements EmailProvider {
   async send(message: EmailMessage): Promise<string | void> {
-    // In local development, the Postman flows deliberately use synthetic
-    // recipients (for example, @example.test). When the development mailbox
-    // is enabled, keep those messages local even if Resend credentials are
-    // present in .env. This avoids sending test addresses to the live provider.
-    if (process.env.NODE_ENV !== 'production' && process.env.DEV_MAILBOX === 'true') {
+    // In local development, send all flow emails to one configured Gmail inbox.
+    // The original synthetic recipients and tokens remain available through the
+    // development mailbox endpoints, so the Postman flow can still fetch links.
+    const devMailboxEnabled =
+      process.env.NODE_ENV !== 'production' && process.env.DEV_MAILBOX === 'true';
+    const testRecipient = process.env.RESEND_TEST_RECIPIENT?.trim().toLowerCase();
+    const hasGmailSink = Boolean(testRecipient && /^[a-z0-9._%+-]+@gmail\.com$/i.test(testRecipient));
+
+    if (devMailboxEnabled && !hasGmailSink) {
       console.info(`[development email] to=${message.to} subject=${message.subject}\n${message.text}`);
       return;
     }
 
     const apiKey = process.env.RESEND_API_KEY?.trim();
     const from = process.env.RESEND_FROM_EMAIL?.trim();
+    const deliveryRecipient = devMailboxEnabled ? testRecipient! : message.to;
 
     if (!apiKey || !from) {
       throw new ServiceUnavailableException('Email delivery is not configured');
@@ -32,7 +37,7 @@ export class ResendEmailProvider implements EmailProvider {
         signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
           from,
-          to: [message.to],
+          to: [deliveryRecipient],
           subject: message.subject,
           text: message.text,
           html: message.html ?? this.toHtml(message.text),

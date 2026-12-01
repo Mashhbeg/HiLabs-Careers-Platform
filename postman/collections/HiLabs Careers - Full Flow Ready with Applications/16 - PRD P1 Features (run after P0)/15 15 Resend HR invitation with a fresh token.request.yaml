@@ -16,5 +16,8 @@ scripts:
     code: |-
       pm.test('15 Resend HR invitation with a fresh token HTTP status',()=>pm.response.to.have.status(201));
       const d=pm.response.json().data;pm.test('resend invalidated old token and queued new link',()=>{pm.expect(d.status).to.eql('PENDING');pm.expect(d.emailQueued).to.eql(true)});
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 15000

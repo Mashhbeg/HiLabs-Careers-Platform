@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/test/protected"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('protected route returns 200', () => pm.response.to.have.status(200));
+      pm.test('protected route identifies the student', () => pm.expect(pm.response.json().user.role).to.eql('STUDENT'));
+    language: text/javascript
+order: 6000

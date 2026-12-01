@@ -13,6 +13,10 @@ body:
 auth:
   type: noauth
 scripts:
+  - type: beforeRequest
+    code: |-
+      ['hrAccessToken','companyRunId','companyBEmail','companyContactEmail','companyHrEmail','companyRevokeEmail','companyBId','companyBAccessToken','companyAdminId','companyAdminActivationToken','companyDomainId','companyHrInviteId','companyHrInviteToken','companyHrMembershipRequestId','companyHrAccessToken','companyHrId','companyAInviteId','companyAInviteToken','companyAId','companyRevokeId','companyRevokeToken'].forEach((key)=>pm.environment.unset(key));
+    language: text/javascript
   - type: afterResponse
     code: |-
       pm.test('HiLabs HR login succeeds',()=>pm.response.to.have.status(201));

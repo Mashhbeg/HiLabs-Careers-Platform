@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/verify-email?token={{verificationToken}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('email verification returns 200', () => pm.response.to.have.status(200));
+      pm.test('response confirms verification', () => pm.expect(pm.response.json().message).to.eql('Email verified successfully'));
+    language: text/javascript
+order: 3000

@@ -51,6 +51,33 @@ describe('ResendEmailProvider', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('[development email]'));
   });
 
+  it('forwards all development flow messages to the configured Gmail inbox', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('DEV_MAILBOX', 'true');
+    vi.stubEnv('RESEND_TEST_RECIPIENT', 'verified@gmail.com');
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+    const log = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    log.mockClear();
+    await provider.send({ to: 'verified+hicap-a1b2c3d4e5f6@gmail.com', subject: 'Verify your email', text: 'Open your verification link.' });
+    await provider.send({ to: 'company.hr.run@example.test', subject: 'Company invitation', text: 'Open your invitation link.' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const recipients = fetchMock.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)).to);
+    expect(recipients).toEqual([['verified@gmail.com'], ['verified@gmail.com']]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('keeps development messages local when no Gmail sink is configured', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('DEV_MAILBOX', 'true');
+    vi.stubEnv('RESEND_TEST_RECIPIENT', '');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const log = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await provider.send({ to: 'company.hr.run@example.test', subject: 'Invite', text: 'Link' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('[development email]'));
+  });
   it('fails clearly when delivery is not configured outside development', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('RESEND_API_KEY', '');

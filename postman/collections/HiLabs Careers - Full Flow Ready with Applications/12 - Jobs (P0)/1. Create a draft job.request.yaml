@@ -59,5 +59,7 @@ scripts:
       pm.test('job is saved as DRAFT',()=>{pm.expect(d.status).to.eql('DRAFT');pm.expect(d.id).to.be.a('string');});
       pm.test('job creation returns an ETag',()=>pm.expect(etag).to.be.a('string').and.not.empty);
       if(d.id)pm.environment.set('jobId',d.id); if(etag)pm.environment.set('jobEtag',etag);
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
     language: text/javascript
 order: 1000

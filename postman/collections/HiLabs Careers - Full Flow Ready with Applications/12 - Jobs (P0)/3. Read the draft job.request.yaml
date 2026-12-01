@@ -11,5 +11,8 @@ scripts:
       pm.test('company can read its draft',()=>pm.response.to.have.status(200));
       const d=pm.response.json().data,etag=pm.response.headers.get('ETag'); pm.test('draft includes title and skill',()=>{pm.expect(d.title).to.include(pm.environment.get('companyRunId'));pm.expect(d.skills).to.be.an('array').that.is.not.empty;});
       if(etag)pm.environment.set('jobEtag',etag);
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 3000

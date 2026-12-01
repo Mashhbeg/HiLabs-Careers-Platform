@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/student-allowlist?limit=20"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Student allowlist alias returns 200', () => pm.response.to.have.status(200));
+      const data=pm.response.json().data; pm.test('allowlist is an array',()=>pm.expect(data).to.be.an('array'));
+      const row=data.find(entry=>entry.email===pm.environment.get('aliasRevocationEmail').toLowerCase());
+      pm.test('fresh alias revocation entry is available',()=>pm.expect(row?.status).to.eql('AVAILABLE'));
+      if(row?.id)pm.environment.set('revocationEntryId',row.id);
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+    language: text/javascript
+order: 3000

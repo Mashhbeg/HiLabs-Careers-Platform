@@ -10,8 +10,9 @@ import {
   Query,
   Req,
   UseGuards,
+  Res,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
@@ -74,8 +75,15 @@ export class CompanyOnboardingController {
   @Get('admin/companies/:companyId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('PORTAL_HR', 'MASTER_ADMIN')
-  getCompany(@Req() req: CompanyStaffRequest, @Param('companyId') id: string) {
-    return this.onboarding.getCompany(req.user!, id);
+  async getCompany(@Req() req: CompanyStaffRequest, @Param('companyId') id: string, @Res({passthrough:true}) res: Response) {
+    const result=await this.onboarding.getCompany(req.user!, id); res.setHeader('ETag',result.etag); return {data:result.data};
+  }
+
+  @Patch('admin/companies/:companyId/permissions')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PORTAL_HR', 'MASTER_ADMIN')
+  updateCompanyPermissions(@Req() req: CompanyStaffRequest, @Param('companyId') id: string, @Headers('if-match') ifMatch: string | undefined, @Body() body: unknown) {
+    return this.onboarding.updateCompanyPermissions(req.user!, id, body, ifMatch);
   }
 
   @Post('admin/companies/:companyId/domains/:domainId/verification')

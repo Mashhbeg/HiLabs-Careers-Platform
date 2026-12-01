@@ -529,13 +529,13 @@ export class AuthService {
       await this.database.query('UPDATE public.password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL', [user.rows[0].id]);
       await this.database.query(
         `INSERT INTO public.password_reset_tokens(user_id,token_hash,expires_at)
-         VALUES($1,$2,now()+interval '30 minutes')`, [user.rows[0].id, tokenHash],
+         VALUES($1,$2,now()+interval '15 minutes')`, [user.rows[0].id, tokenHash],
       );
       const base = (process.env.APP_PUBLIC_URL || 'http://localhost:3000').replace(/\/$/, '');
       const link = `${base}/api/v1/auth/password-reset/confirm?token=${encodeURIComponent(token)}`;
       await this.emailOutbox.enqueue({
         to: user.rows[0].email, subject: 'Reset your HiLabs Careers password',
-        text: `Use this single-use link within 30 minutes to reset your password: ${link}`,
+        text: `Use this single-use link within 15 minutes to reset your password: ${link}`,
         category: 'SECURITY',
       });
       this.devMailbox.recordMessage(normalizedEmail, 'password_reset', token, link);

@@ -12,5 +12,9 @@ scripts:
         pm.expect(pm.response.text()).to.eql('');
       });
       pm.environment.unset('educationId');
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
+      pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\bjson\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });
     language: text/javascript
 order: 4000

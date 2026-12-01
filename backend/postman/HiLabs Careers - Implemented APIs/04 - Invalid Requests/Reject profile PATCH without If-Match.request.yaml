@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/profile"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "headline": "Missing precondition test"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test('missing If-Match returns 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 3000

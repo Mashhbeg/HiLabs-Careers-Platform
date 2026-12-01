@@ -1,0 +1,3 @@
+email,firstName,lastName,learnerType,programCode,cohort,batchYear
+postman.student3@example.test,Postman,Student,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026
+postman.revoke1@example.test,Postman,Revocation,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026

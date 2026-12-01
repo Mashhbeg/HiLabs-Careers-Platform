@@ -9,5 +9,7 @@ scripts:
       pm.test('student skills includes ETag', () => pm.expect(etag).to.be.a('string').and.not.empty);
       pm.test('student skills returns data array', () => pm.expect(pm.response.json().data).to.be.an('array'));
       if (etag) pm.environment.set('skillsEtag', etag);
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
     language: text/javascript
 order: 2000

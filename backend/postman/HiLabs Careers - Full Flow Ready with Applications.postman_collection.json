@@ -262,7 +262,7 @@
                 "exec": [
                   "pm.environment.set('allowlistUploadIdempotencyKey', `csv-upload-${pm.variables.replaceIn('{{$guid}}')}`);",
                   "pm.environment.set('allowlistImportIdempotencyKey', `csv-import-${pm.variables.replaceIn('{{$guid}}')}`);",
-                  "const runId = pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').slice(0, 12).toLowerCase(); const onboardingEmail = `postman.student.${runId}@example.test`; const revocationEmail = `postman.revoke.${runId}@example.test`; const csv = `email,firstName,lastName,learnerType,programCode,cohort,batchYear\\n${onboardingEmail},Postman,Student,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026\\n${revocationEmail},Postman,Revocation,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026\\n`; pm.environment.set('testRunId', runId); pm.environment.set('onboardingEmail', onboardingEmail); pm.environment.set('revocationEmail', revocationEmail); pm.environment.set('allowlistCsvPayload', csv); pm.environment.set('allowlistSizeBytes', String(Buffer.byteLength(csv, 'utf8')));",
+                  "const runId = pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').slice(0, 12).toLowerCase(); const resendTestRecipient = (pm.environment.get('resendTestRecipient') || '').trim(); const gmail = resendTestRecipient.match(/^([A-Za-z0-9._%+-]+)@(gmail\\.com)$/i); const onboardingEmail = gmail ? `${gmail[1]}+hicap-${runId}@${gmail[2]}` : `postman.student.${runId}@example.test`; const revocationEmail = `postman.revoke.${runId}@example.test`; const aliasRevocationEmail = `postman.alias-revoke.${runId}@example.test`; const csv = `email,firstName,lastName,learnerType,programCode,cohort,batchYear\\n${onboardingEmail},Postman,Student,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026\\n${revocationEmail},Postman,Revocation,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026\\n${aliasRevocationEmail},Postman,AliasRevocation,ENROLLED,POSTMAN-TEST,LOCAL-TEST,2026\\n`; pm.environment.set('testRunId', runId); pm.environment.set('onboardingEmail', onboardingEmail); pm.environment.set('onboardingEmailEncoded', encodeURIComponent(onboardingEmail)); pm.environment.set('revocationEmail', revocationEmail); pm.environment.set('aliasRevocationEmail', aliasRevocationEmail); pm.environment.set('allowlistCsvPayload', csv); pm.environment.set('allowlistSizeBytes', String(Buffer.byteLength(csv, 'utf8')));",
                   "['allowlistFileId','allowlistUploadUrl','allowlistImportId','allowlistImportStatus','allowlistEntryId','revocationEntryId','allowlistScanPollCount'].forEach((key) => pm.environment.unset(key)); pm.environment.unset('hrAccessToken');",
                   "pm.environment.set('allowlistUploadSucceeded', 'false'); pm.environment.set('allowlistCompletionAccepted','false'); pm.environment.set('allowlistScanClean', 'false');"
                 ]
@@ -277,7 +277,8 @@
                   "const body = pm.response.json(); pm.test('HR login returns access token', () => pm.expect(body.accessToken).to.be.a('string'));",
                   "pm.test('HR login identifies an HR/admin role', () => pm.expect(['PORTAL_HR', 'MASTER_ADMIN']).to.include(body.user?.role));",
                   "if (body.accessToken) pm.environment.set('hrAccessToken', body.accessToken);",
-                  "pm.test('HR token is saved for admin requests', () => pm.expect(pm.environment.get('hrAccessToken')).to.eql(body.accessToken));"
+                  "pm.test('HR token is saved for admin requests', () => pm.expect(pm.environment.get('hrAccessToken')).to.eql(body.accessToken));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));"
                 ]
               }
             }
@@ -301,7 +302,9 @@
                 "exec": [
                   "pm.test('program catalog returns 200', () => pm.response.to.have.status(200));",
                   "pm.test('program catalog contains data array', () => pm.expect(pm.response.json().data).to.be.an('array'));",
-                  "const p = pm.response.json().data.find(x => x.code === 'POSTMAN-TEST'); if (p?.id) pm.environment.set('programId', p.id); pm.test('POSTMAN-TEST program ID is saved', () => pm.expect(pm.environment.get('programId')).to.be.a('string').and.not.empty);"
+                  "const p = pm.response.json().data.find(x => x.code === 'POSTMAN-TEST'); if (p?.id) pm.environment.set('programId', p.id); pm.test('POSTMAN-TEST program ID is saved', () => pm.expect(pm.environment.get('programId')).to.be.a('string').and.not.empty);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -349,7 +352,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('program was created or already exists', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
-                  "if (pm.response.code === 201) pm.environment.set('programId', pm.response.json().data.id);"
+                  "if (pm.response.code === 201) pm.environment.set('programId', pm.response.json().data.id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -408,7 +415,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('allowlist upload URL returns 201', () => pm.response.to.have.status(201));",
-                  "const d = pm.response.json().data; pm.environment.set('allowlistFileId', d.fileId); pm.environment.set('allowlistUploadUrl', d.uploadUrl);"
+                  "const d = pm.response.json().data; pm.environment.set('allowlistFileId', d.fileId); pm.environment.set('allowlistUploadUrl', d.uploadUrl);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -494,7 +505,10 @@
                 "exec": [
                   "const queued = pm.response.code === 202; pm.environment.set('allowlistCompletionAccepted',String(queued)); pm.environment.set('allowlistScanClean', 'false');",
                   "pm.test('completion returns 202', () => pm.response.to.have.status(202));",
-                  "pm.test('virus scan was queued', () => pm.expect(pm.response.json().data.virusScanStatus).to.eql('PENDING'));"
+                  "pm.test('virus scan was queued', () => pm.expect(pm.response.json().data.virusScanStatus).to.eql('PENDING'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -535,7 +549,9 @@
                   "pm.test('file status returns 200', () => pm.response.to.have.status(200));",
                   "const d = pm.response.json().data; const clean = d.status === 'READY' && d.virusScanStatus === 'CLEAN';",
                   "pm.test('CSV scan completes cleanly', () => { pm.expect(['PENDING','READY']).to.include(d.status); pm.expect(['PENDING','CLEAN']).to.include(d.virusScanStatus); if (d.status === 'READY') pm.expect(d.virusScanStatus).to.eql('CLEAN'); });",
-                  "if (clean) { pm.environment.set('allowlistScanClean','true'); pm.environment.unset('allowlistScanPollCount'); } else if (d.status === 'PENDING' && d.virusScanStatus === 'PENDING') { const n = Number(pm.environment.get('allowlistScanPollCount') || '0') + 1; pm.environment.set('allowlistScanPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('CSV scan completed within 30 polls', () => pm.expect(clean).to.eql(true)); }"
+                  "if (clean) { pm.environment.set('allowlistScanClean','true'); pm.environment.unset('allowlistScanPollCount'); } else if (d.status === 'PENDING' && d.virusScanStatus === 'PENDING') { const n = Number(pm.environment.get('allowlistScanPollCount') || '0') + 1; pm.environment.set('allowlistScanPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('CSV scan completed within 30 polls', () => pm.expect(clean).to.eql(true)); }",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -593,7 +609,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('import is accepted', () => pm.response.to.have.status(202));",
-                  "pm.environment.set('allowlistImportId', pm.response.json().data.importId);"
+                  "pm.environment.set('allowlistImportId', pm.response.json().data.importId);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -633,7 +653,9 @@
                 "exec": [
                   "pm.test('import status returns 200', () => pm.response.to.have.status(200));",
                   "const status = pm.response.json().data.status; pm.environment.set('allowlistImportStatus', status);",
-                  "if (status === 'PROCESSING') { const n = Number(pm.environment.get('allowlistImportPollCount') || '0') + 1; pm.environment.set('allowlistImportPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('allowlist import completes within 30 polls', () => pm.expect(status).to.eql('COMPLETED')); } else { pm.environment.unset('allowlistImportPollCount'); pm.test('allowlist import completed', () => pm.expect(status).to.eql('COMPLETED')); }"
+                  "if (status === 'PROCESSING') { const n = Number(pm.environment.get('allowlistImportPollCount') || '0') + 1; pm.environment.set('allowlistImportPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('allowlist import completes within 30 polls', () => pm.expect(status).to.eql('COMPLETED')); } else { pm.environment.unset('allowlistImportPollCount'); pm.test('allowlist import completed', () => pm.expect(status).to.eql('COMPLETED')); }",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -644,7 +666,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/api/v1/admin/allowlist?status=AVAILABLE&query={{onboardingEmail}}",
+            "url": "{{baseUrl}}/api/v1/admin/allowlist?status=AVAILABLE&query={{onboardingEmailEncoded}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -674,7 +696,10 @@
                   "pm.test('allowlist query returns 200', () => pm.response.to.have.status(200));",
                   "const row = pm.response.json().data.find((entry) => entry.email === pm.environment.get('onboardingEmail').toLowerCase());",
                   "pm.test('registration email is available', () => pm.expect(row?.status).to.eql('AVAILABLE'));",
-                  "if (row?.id) pm.environment.set('allowlistEntryId', row.id);"
+                  "if (row?.id) pm.environment.set('allowlistEntryId', row.id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -763,7 +788,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('registration request returns generic 202', () => pm.response.to.have.status(202));",
-                  "pm.test('response does not reveal allowlist status', () => pm.expect(pm.response.json().message).to.eql('If this email is eligible, we have sent a link to continue.'));"
+                  "pm.test('response does not reveal allowlist status', () => pm.expect(pm.response.json().message).to.eql('If this email is eligible, we have sent a link to continue.'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -774,7 +802,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/dev/mailbox?email={{onboardingEmail}}",
+            "url": "{{baseUrl}}/dev/mailbox?email={{onboardingEmailEncoded}}",
             "auth": {
               "type": "noauth"
             }
@@ -786,7 +814,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "const ok = pm.response.code === 200; pm.test('development mailbox returns the newest token', () => pm.response.to.have.status(200));",
-                  "if (ok) { const d = pm.response.json().data; pm.environment.set('registrationToken', d.token); pm.test('mailbox token belongs to onboarding email', () => pm.expect(d.email).to.eql(pm.environment.get('onboardingEmail').toLowerCase())); } else { pm.execution.setNextRequest(null); }"
+                  "if (ok) { const d = pm.response.json().data; pm.environment.set('registrationToken', d.token); pm.test('mailbox token belongs to onboarding email', () => pm.expect(d.email).to.eql(pm.environment.get('onboardingEmail').toLowerCase())); } else { pm.execution.setNextRequest(null); }",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -819,7 +850,10 @@
                 "exec": [
                   "pm.test('registration token is valid', () => pm.response.to.have.status(200));",
                   "const matches = pm.response.code === 200 && pm.response.json().data.email === pm.environment.get('onboardingEmail').toLowerCase(); pm.environment.set('registrationPreviewValid', String(matches));",
-                  "pm.test('preview email matches allowlist email', () => pm.expect(matches).to.eql(true));"
+                  "pm.test('preview email matches allowlist email', () => pm.expect(matches).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -861,7 +895,10 @@
                 "exec": [
                   "pm.test('registration completes', () => pm.response.to.have.status(201));",
                   "const d = pm.response.json().data; pm.environment.set('accessToken', d.accessToken); pm.environment.set('studentId', d.user.id); pm.environment.set('testEmail', d.user.email);",
-                  "pm.test('new account is verified student', () => { pm.expect(d.user.role).to.eql('STUDENT'); pm.expect(d.user.emailVerified).to.eql(true); });"
+                  "pm.test('new account is verified student', () => { pm.expect(d.user.role).to.eql('STUDENT'); pm.expect(d.user.emailVerified).to.eql(true); });",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -970,7 +1007,10 @@
                   "pm.test('refresh returns 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
                   "pm.test('refresh returns accessToken', () => pm.expect(body.accessToken).to.be.a('string'));",
-                  "if (body.accessToken) pm.environment.set('accessToken', body.accessToken);"
+                  "if (body.accessToken) pm.environment.set('accessToken', body.accessToken);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -990,7 +1030,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('protected route returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('protected route identifies the student', () => pm.expect(pm.response.json().user.role).to.eql('STUDENT'));"
+                  "pm.test('protected route identifies the student', () => pm.expect(pm.response.json().user.role).to.eql('STUDENT'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1010,7 +1053,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('student-only route returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('student-only route identifies the student', () => pm.expect(pm.response.json().user.role).to.eql('STUDENT'));"
+                  "pm.test('student-only route identifies the student', () => pm.expect(pm.response.json().user.role).to.eql('STUDENT'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1047,7 +1093,10 @@
                 "exec": [
                   "pm.test('profile read returns 200', () => pm.response.to.have.status(200));",
                   "const etag = pm.response.headers.get('ETag'); if (etag) pm.environment.set('profileEtag', etag);",
-                  "pm.test('student profile includes allowlist enrollment data', () => { const d = pm.response.json().data; pm.expect(d.learner_type).to.be.a('string'); });"
+                  "pm.test('student profile includes allowlist enrollment data', () => { const d = pm.response.json().data; pm.expect(d.learner_type).to.be.a('string'); });",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1118,7 +1167,11 @@
                 "exec": [
                   "pm.test('profile update returns 200', () => pm.response.to.have.status(200));",
                   "const etag = pm.response.headers.get('ETag');",
-                  "if (etag) pm.environment.set('profileEtag', etag);"
+                  "if (etag) pm.environment.set('profileEtag', etag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -1138,7 +1191,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('completion returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('completion contains percentage and sections', () => { const data = pm.response.json().data; pm.expect(data.percentage).to.be.a('number'); pm.expect(data.sections).to.be.an('array'); });"
+                  "pm.test('completion contains percentage and sections', () => { const data = pm.response.json().data; pm.expect(data.percentage).to.be.a('number'); pm.expect(data.sections).to.be.an('array'); });",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1174,7 +1230,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('education list returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('education list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });"
+                  "pm.test('education list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1211,7 +1270,10 @@
                   "const body = pm.response.json();",
                   "const id = body?.data?.id ?? body?.data?.educationId ?? body?.educationId;",
                   "pm.test('create response includes education id', () => pm.expect(id).to.be.a('string').and.not.empty);",
-                  "if (id) pm.environment.set('educationId', id);"
+                  "if (id) pm.environment.set('educationId', id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1254,7 +1316,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('education update returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('education field is updated', () => pm.expect(pm.response.json().data.fieldOfStudy).to.eql('Software Engineering'));"
+                  "pm.test('education field is updated', () => pm.expect(pm.response.json().data.fieldOfStudy).to.eql('Software Engineering'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1286,7 +1351,11 @@
                   "  pm.response.to.have.status(204);",
                   "  pm.expect(pm.response.text()).to.eql('');",
                   "});",
-                  "pm.environment.unset('educationId');"
+                  "pm.environment.unset('educationId');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -1322,7 +1391,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('experience list returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('experience list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });"
+                  "pm.test('experience list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1359,7 +1431,10 @@
                   "const body = pm.response.json();",
                   "const id = body?.data?.id ?? body?.data?.experienceId ?? body?.experienceId;",
                   "pm.test('create response includes experience id', () => pm.expect(id).to.be.a('string').and.not.empty);",
-                  "if (id) pm.environment.set('experienceId', id);"
+                  "if (id) pm.environment.set('experienceId', id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1402,7 +1477,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('experience update returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('experience description is updated', () => pm.expect(pm.response.json().data.description).to.eql('Updated by Postman collection.'));"
+                  "pm.test('experience description is updated', () => pm.expect(pm.response.json().data.description).to.eql('Updated by Postman collection.'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1454,7 +1532,11 @@
                   "  pm.response.to.have.status(204);",
                   "  pm.expect(pm.response.text()).to.eql('');",
                   "});",
-                  "pm.environment.unset('experienceId');"
+                  "pm.environment.unset('experienceId');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -1490,7 +1572,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('project list returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('project list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });"
+                  "pm.test('project list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1527,7 +1612,10 @@
                   "const body = pm.response.json();",
                   "const id = body?.data?.id ?? body?.data?.projectId ?? body?.projectId;",
                   "pm.test('create response includes project id', () => pm.expect(id).to.be.a('string').and.not.empty);",
-                  "if (id) pm.environment.set('projectId', id);"
+                  "if (id) pm.environment.set('projectId', id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1570,7 +1658,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('project update returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('project description is updated', () => pm.expect(pm.response.json().data.description).to.eql('Updated by the Postman collection.'));"
+                  "pm.test('project description is updated', () => pm.expect(pm.response.json().data.description).to.eql('Updated by the Postman collection.'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1622,7 +1713,11 @@
                   "  pm.response.to.have.status(204);",
                   "  pm.expect(pm.response.text()).to.eql('');",
                   "});",
-                  "pm.environment.unset('projectId');"
+                  "pm.environment.unset('projectId');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -1661,7 +1756,10 @@
                   "const skills = pm.response.json().data;",
                   "pm.test('catalog returns a data array', () => pm.expect(skills).to.be.an('array'));",
                   "const ids = skills.slice(0, 5).map(skill => skill.id); pm.environment.set('skillIds', JSON.stringify(ids));",
-                  "if (skills.length) pm.environment.set('skillId', skills[0].id); else { pm.environment.unset('skillId'); console.warn('Skill catalog is empty; PUT will test replacing with an empty list. Add skills through an HR account to test selected skills.'); }"
+                  "if (skills.length) pm.environment.set('skillId', skills[0].id); else { pm.environment.unset('skillId'); console.warn('Skill catalog is empty; PUT will test replacing with an empty list. Add skills through an HR account to test selected skills.'); }",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1684,7 +1782,9 @@
                   "const etag = pm.response.headers.get('ETag');",
                   "pm.test('student skills includes ETag', () => pm.expect(etag).to.be.a('string').and.not.empty);",
                   "pm.test('student skills returns data array', () => pm.expect(pm.response.json().data).to.be.an('array'));",
-                  "if (etag) pm.environment.set('skillsEtag', etag);"
+                  "if (etag) pm.environment.set('skillsEtag', etag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -1735,7 +1835,9 @@
                   "const body = pm.response.json(); const etag = pm.response.headers.get('ETag');",
                   "pm.test('replace response returns skills array', () => pm.expect(body.data).to.be.an('array'));",
                   "pm.test('replace response includes new ETag', () => pm.expect(etag).to.be.a('string').and.not.empty);",
-                  "if (etag) pm.environment.set('skillsEtag', etag);"
+                  "if (etag) pm.environment.set('skillsEtag', etag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -1792,7 +1894,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('certification list returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('certification list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });"
+                  "pm.test('certification list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1849,7 +1954,10 @@
                   "const body = pm.response.json();",
                   "const id = body?.data?.id ?? body?.data?.certificationId ?? body?.certificationId;",
                   "pm.test('create response includes certification id', () => pm.expect(id).to.be.a('string').and.not.empty);",
-                  "if (id) pm.environment.set('certificationId', id);"
+                  "if (id) pm.environment.set('certificationId', id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1892,7 +2000,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('certification update returns 200', () => pm.response.to.have.status(200));",
-                  "pm.test('certification field is updated', () => pm.expect(pm.response.json().data.credentialId).to.eql('POSTMAN-CERT-UPDATED'));"
+                  "pm.test('certification field is updated', () => pm.expect(pm.response.json().data.credentialId).to.eql('POSTMAN-CERT-UPDATED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -1944,7 +2055,11 @@
                   "  pm.response.to.have.status(204);",
                   "  pm.expect(pm.response.text()).to.eql('');",
                   "});",
-                  "pm.environment.unset('certificationId');"
+                  "pm.environment.unset('certificationId');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -2043,7 +2158,10 @@
                 "exec": [
                   "pm.test('admin creates catalog skill', () => pm.response.to.have.status(201));",
                   "pm.test('created skill has id and name', () => { const data = pm.response.json().data; pm.expect(data.id).to.be.a('string'); pm.expect(data.name).to.eql(pm.environment.get('adminSkillName')); });",
-                  "const skill = pm.response.json().data; if (skill?.id) pm.environment.set('jobSkillId', skill.id);"
+                  "const skill = pm.response.json().data; if (skill?.id) pm.environment.set('jobSkillId', skill.id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -2097,7 +2215,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('allowlist entry was revoked', () => pm.response.to.have.status(201));",
-                  "pm.test('entry status is REVOKED', () => pm.expect(pm.response.json().data.status).to.eql('REVOKED'));"
+                  "pm.test('entry status is REVOKED', () => pm.expect(pm.response.json().data.status).to.eql('REVOKED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3134,7 +3255,11 @@
                   "pm.test('resume is created', () => pm.response.to.have.status(201));",
                   "const d = pm.response.json().data;",
                   "pm.environment.set('resumeId', d.id);",
-                  "pm.environment.set('resumeListed','false'); pm.environment.set('resumeCurrent','false');"
+                  "pm.environment.set('resumeListed','false'); pm.environment.set('resumeCurrent','false');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -3163,7 +3288,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('resume list returns 200', () => pm.response.to.have.status(200));",
-                  "const found=pm.response.code===200 && pm.response.json().data.some((r)=>r.id===pm.environment.get('resumeId')); pm.environment.set('resumeListed',String(found)); pm.test('created resume appears in list',()=>pm.expect(found).to.eql(true));"
+                  "const found=pm.response.code===200 && pm.response.json().data.some((r)=>r.id===pm.environment.get('resumeId')); pm.environment.set('resumeListed',String(found)); pm.test('created resume appears in list',()=>pm.expect(found).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3191,7 +3319,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const current=pm.response.code===200 && pm.response.json().data.isCurrent===true; pm.environment.set('resumeCurrent',String(current)); pm.test('resume becomes current',()=>pm.expect(current).to.eql(true));"
+                  "const current=pm.response.code===200 && pm.response.json().data.isCurrent===true; pm.environment.set('resumeCurrent',String(current)); pm.test('resume becomes current',()=>pm.expect(current).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -3220,7 +3352,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('download URL returns 200', () => pm.response.to.have.status(200));",
-                  "pm.environment.set('downloadUrl', pm.response.json().data.url);"
+                  "pm.environment.set('downloadUrl', pm.response.json().data.url);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -3249,7 +3385,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('current resume deletion is blocked', () => pm.response.to.have.status(409));",
-                  "pm.test('error code is RESUME_IN_USE', () => pm.expect(pm.response.json().code).to.eql('RESUME_IN_USE'));"
+                  "pm.test('error code is RESUME_IN_USE', () => pm.expect(pm.response.json().code).to.eql('RESUME_IN_USE'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3296,6 +3435,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "['hrAccessToken','companyRunId','companyBEmail','companyContactEmail','companyHrEmail','companyRevokeEmail','companyBId','companyBAccessToken','companyAdminId','companyAdminActivationToken','companyDomainId','companyHrInviteId','companyHrInviteToken','companyHrMembershipRequestId','companyHrAccessToken','companyHrId','companyAInviteId','companyAInviteToken','companyAId','companyRevokeId','companyRevokeToken'].forEach((key)=>pm.environment.unset(key));"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -3340,7 +3488,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Route B company created',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data; pm.test('New company is ACTIVE',()=>pm.expect(d.status).to.eql('ACTIVE')); pm.environment.set('companyBId',d.companyId||'');"
+                  "const d=pm.response.json().data; pm.test('New company is ACTIVE',()=>pm.expect(d.status).to.eql('ACTIVE')); pm.environment.set('companyBId',d.companyId||'');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3386,7 +3537,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Activation link is readable',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data; pm.test('Activation belongs to this company admin',()=>{pm.expect(d.companyName).to.include(pm.environment.get('companyRunId'));pm.expect(d.passwordRequired).to.eql(true);});"
+                  "const d=pm.response.json().data; pm.test('Activation belongs to this company admin',()=>{pm.expect(d.companyName).to.include(pm.environment.get('companyRunId'));pm.expect(d.passwordRequired).to.eql(true);});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3423,7 +3577,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company admin activation succeeds',()=>pm.response.to.have.status(200));",
-                  "pm.test('Account is activated',()=>pm.expect(pm.response.json().data.activated).to.eql(true));"
+                  "pm.test('Account is activated',()=>pm.expect(pm.response.json().data.activated).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3490,7 +3647,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company profile returns 200',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data; pm.test('Company profile identifies Company Admin and domain',()=>{pm.expect(d.myRole).to.eql('COMPANY_ADMIN');pm.expect(d.domains.length).to.be.greaterThan(0);}); pm.environment.set('companyDomainId',d.domains[0].domainId||'');"
+                  "const d=pm.response.json().data; pm.test('Company profile identifies Company Admin and domain',()=>{pm.expect(d.myRole).to.eql('COMPANY_ADMIN');pm.expect(d.domains.length).to.be.greaterThan(0);}); pm.environment.set('companyDomainId',d.domains[0].domainId||'');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3534,7 +3694,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company Admin can update company profile',()=>pm.response.to.have.status(200));",
-                  "pm.test('Company profile update is persisted',()=>pm.expect(pm.response.json().data.location).to.eql('Hyderabad, Telangana, India'));"
+                  "pm.test('Company profile update is persisted',()=>pm.expect(pm.response.json().data.location).to.eql('Hyderabad, Telangana, India'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3606,7 +3769,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HiLabs verifies company domain',()=>pm.response.to.have.status(201));",
-                  "pm.test('Domain is verified',()=>pm.expect(pm.response.json().data.status).to.eql('VERIFIED'));"
+                  "pm.test('Domain is verified',()=>pm.expect(pm.response.json().data.status).to.eql('VERIFIED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3636,7 +3802,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Authenticated company admin profile returns 200',()=>pm.response.to.have.status(200));",
-                  "pm.test('Verified domain badge is present',()=>pm.expect(pm.response.json().data.companyDomainStatus).to.eql('COMPANY_DOMAIN'));"
+                  "pm.test('Verified domain badge is present',()=>pm.expect(pm.response.json().data.companyDomainStatus).to.eql('COMPANY_DOMAIN'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3684,7 +3853,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company HR invite is created',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data; pm.test('Invite is pending',()=>pm.expect(d.status).to.eql('PENDING')); pm.environment.set('companyHrInviteId',d.invitationId||'');"
+                  "const d=pm.response.json().data; pm.test('Invite is pending',()=>pm.expect(d.status).to.eql('PENDING')); pm.environment.set('companyHrInviteId',d.invitationId||'');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3773,7 +3945,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HR invitation preview succeeds',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data; pm.test('Invite keeps email locked and names company',()=>{pm.expect(d.invitedEmail).to.eql(pm.environment.get('companyHrEmail'));pm.expect(d.companyName).to.include(pm.environment.get('companyRunId'));});"
+                  "const d=pm.response.json().data; pm.test('Invite keeps email locked and names company',()=>{pm.expect(d.invitedEmail).to.eql(pm.environment.get('companyHrEmail'));pm.expect(d.companyName).to.include(pm.environment.get('companyRunId'));});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3810,7 +3985,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HR acceptance succeeds',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data; pm.test('HR awaits company admin approval',()=>{pm.expect(d.status).to.eql('PENDING');pm.expect(d.emailVerified).to.eql(true);}); pm.environment.set('companyHrMembershipRequestId',d.membershipRequestId||'');"
+                  "const d=pm.response.json().data; pm.test('HR awaits company admin approval',()=>{pm.expect(d.status).to.eql('PENDING');pm.expect(d.emailVerified).to.eql(true);}); pm.environment.set('companyHrMembershipRequestId',d.membershipRequestId||'');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3840,7 +4018,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Membership requests return 200',()=>pm.response.to.have.status(200));",
-                  "const rows=pm.response.json().data; pm.test('New HR membership appears',()=>pm.expect(rows.some(x=>x.membershipRequestId===pm.environment.get('companyHrMembershipRequestId'))).to.eql(true));"
+                  "const rows=pm.response.json().data; pm.test('New HR membership appears',()=>pm.expect(rows.some(x=>x.membershipRequestId===pm.environment.get('companyHrMembershipRequestId'))).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3884,7 +4065,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company admin approves HR membership',()=>pm.response.to.have.status(201));",
-                  "pm.test('Membership is active',()=>pm.expect(pm.response.json().data.status).to.eql('ACTIVE'));"
+                  "pm.test('Membership is active',()=>pm.expect(pm.response.json().data.status).to.eql('ACTIVE'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3951,7 +4135,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company member list returns 200',()=>pm.response.to.have.status(200));",
-                  "const rows=pm.response.json().data;pm.test('Both Admin and HR are members',()=>{pm.expect(rows.some(x=>x.role==='COMPANY_ADMIN')).to.eql(true);pm.expect(rows.some(x=>x.role==='COMPANY_HR')).to.eql(true);});"
+                  "const rows=pm.response.json().data;pm.test('Both Admin and HR are members',()=>{pm.expect(rows.some(x=>x.role==='COMPANY_ADMIN')).to.eql(true);pm.expect(rows.some(x=>x.role==='COMPANY_HR')).to.eql(true);});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -3994,7 +4181,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Last Company Admin protection returns expected conflict',()=>pm.response.to.have.status(409));"
+                  "pm.test('Last Company Admin protection returns expected conflict',()=>pm.response.to.have.status(409));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -4024,7 +4215,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company HR profile returns 200',()=>pm.response.to.have.status(200));",
-                  "pm.test('Recruiter details are present',()=>{pm.expect(pm.response.json().data.designation).to.eql('Talent Partner');pm.expect(pm.response.json().data.membershipRole).to.eql('COMPANY_HR');});"
+                  "pm.test('Recruiter details are present',()=>{pm.expect(pm.response.json().data.designation).to.eql('Talent Partner');pm.expect(pm.response.json().data.membershipRole).to.eql('COMPANY_HR');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4058,7 +4252,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company suspension succeeds',()=>pm.response.to.have.status(201));",
-                  "pm.test('Company is suspended',()=>pm.expect(pm.response.json().data.status).to.eql('SUSPENDED'));"
+                  "pm.test('Company is suspended',()=>pm.expect(pm.response.json().data.status).to.eql('SUSPENDED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4092,7 +4289,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Company reactivation succeeds',()=>pm.response.to.have.status(201));",
-                  "pm.test('Company is active again',()=>pm.expect(pm.response.json().data.status).to.eql('ACTIVE'));"
+                  "pm.test('Company is active again',()=>pm.expect(pm.response.json().data.status).to.eql('ACTIVE'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4130,7 +4330,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Route A invitation is created',()=>pm.response.to.have.status(201));",
-                  "pm.environment.set('companyAInviteId',pm.response.json().data.invitationId||'');"
+                  "pm.environment.set('companyAInviteId',pm.response.json().data.invitationId||'');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -4176,7 +4380,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Route A invitation preview succeeds',()=>pm.response.to.have.status(200));",
-                  "pm.test('Invitation remains pending',()=>pm.expect(pm.response.json().data.status).to.eql('PENDING'));"
+                  "pm.test('Invitation remains pending',()=>pm.expect(pm.response.json().data.status).to.eql('PENDING'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4217,7 +4424,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Route A company registration succeeds',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data;pm.test('Company waits in review',()=>{pm.expect(d.status).to.eql('IN_REVIEW');pm.expect(d.adminEmailVerificationRequired).to.eql(false);});pm.environment.set('companyAId',d.companyId||'');"
+                  "const d=pm.response.json().data;pm.test('Company waits in review',()=>{pm.expect(d.status).to.eql('IN_REVIEW');pm.expect(d.adminEmailVerificationRequired).to.eql(false);});pm.environment.set('companyAId',d.companyId||'');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4250,7 +4460,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Rejecting without a reason returns expected validation error',()=>pm.response.to.have.status(422));"
+                  "pm.test('Rejecting without a reason returns expected validation error',()=>pm.response.to.have.status(422));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -4412,7 +4626,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Invitation revocation succeeds',()=>pm.response.to.have.status(201));",
-                  "pm.test('Invitation is revoked',()=>pm.expect(pm.response.json().data.status).to.eql('REVOKED'));"
+                  "pm.test('Invitation is revoked',()=>pm.expect(pm.response.json().data.status).to.eql('REVOKED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4505,7 +4722,9 @@
                   "const d=pm.response.json().data, etag=pm.response.headers.get('ETag');",
                   "pm.test('job is saved as DRAFT',()=>{pm.expect(d.status).to.eql('DRAFT');pm.expect(d.id).to.be.a('string');});",
                   "pm.test('job creation returns an ETag',()=>pm.expect(etag).to.be.a('string').and.not.empty);",
-                  "if(d.id)pm.environment.set('jobId',d.id); if(etag)pm.environment.set('jobEtag',etag);"
+                  "if(d.id)pm.environment.set('jobId',d.id); if(etag)pm.environment.set('jobEtag',etag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -4535,7 +4754,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('company job list returns 200',()=>pm.response.to.have.status(200));",
-                  "pm.test('created draft appears in company list',()=>pm.expect(pm.response.json().data.some(j=>j.id===pm.environment.get('jobId'))).to.eql(true));"
+                  "pm.test('created draft appears in company list',()=>pm.expect(pm.response.json().data.some(j=>j.id===pm.environment.get('jobId'))).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4566,7 +4788,10 @@
                 "exec": [
                   "pm.test('company can read its draft',()=>pm.response.to.have.status(200));",
                   "const d=pm.response.json().data,etag=pm.response.headers.get('ETag'); pm.test('draft includes title and skill',()=>{pm.expect(d.title).to.include(pm.environment.get('companyRunId'));pm.expect(d.skills).to.be.an('array').that.is.not.empty;});",
-                  "if(etag)pm.environment.set('jobEtag',etag);"
+                  "if(etag)pm.environment.set('jobEtag',etag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4615,7 +4840,10 @@
                 "exec": [
                   "pm.test('job update returns 200',()=>pm.response.to.have.status(200));",
                   "const d=pm.response.json().data,etag=pm.response.headers.get('ETag');pm.test('job location update is saved',()=>pm.expect(d.locations).to.include('Pune, Maharashtra, India'));",
-                  "if(etag)pm.environment.set('jobEtag',etag);"
+                  "if(etag)pm.environment.set('jobEtag',etag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4646,7 +4874,10 @@
                 "exec": [
                   "pm.test('publishing returns 201',()=>pm.response.to.have.status(201));",
                   "const d=pm.response.json().data,etag=pm.response.headers.get('ETag');pm.test('job becomes PUBLISHED',()=>pm.expect(d.status).to.eql('PUBLISHED'));",
-                  "if(etag)pm.environment.set('jobEtag',etag);"
+                  "if(etag)pm.environment.set('jobEtag',etag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4676,7 +4907,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('job search returns 200',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data;pm.test('published job appears in search',()=>pm.expect(d.some(j=>j.id===pm.environment.get('jobId'))).to.eql(true));"
+                  "const d=pm.response.json().data;pm.test('published job appears in search',()=>pm.expect(d.some(j=>j.id===pm.environment.get('jobId'))).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4706,7 +4940,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('student can read published job',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data;pm.test('job details include company and skills',()=>{pm.expect(d.status).to.eql('PUBLISHED');pm.expect(d.company.name).to.be.a('string');pm.expect(d.skills).to.be.an('array').that.is.not.empty;});"
+                  "const d=pm.response.json().data;pm.test('job details include company and skills',()=>{pm.expect(d.status).to.eql('PUBLISHED');pm.expect(d.company.name).to.be.a('string');pm.expect(d.skills).to.be.an('array').that.is.not.empty;});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4893,7 +5130,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('saving job succeeds',()=>pm.response.to.have.status(200)); pm.test('saved job id matches',()=>pm.expect(pm.response.json().data.jobId).to.eql(pm.environment.get('jobId')));"
+                  "pm.test('saving job succeeds',()=>pm.response.to.have.status(200)); pm.test('saved job id matches',()=>pm.expect(pm.response.json().data.jobId).to.eql(pm.environment.get('jobId')));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4922,7 +5162,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('saved jobs returns 200',()=>pm.response.to.have.status(200)); pm.test('job appears in saved list',()=>pm.expect(pm.response.json().data.some(x=>x.id===pm.environment.get('jobId'))).to.eql(true));"
+                  "pm.test('saved jobs returns 200',()=>pm.response.to.have.status(200)); pm.test('job appears in saved list',()=>pm.expect(pm.response.json().data.some(x=>x.id===pm.environment.get('jobId'))).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -4951,7 +5194,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('saved job removal returns 204',()=>pm.response.to.have.status(204));"
+                  "pm.test('saved job removal returns 204',()=>pm.response.to.have.status(204));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5007,7 +5254,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('application is created',()=>pm.response.to.have.status(201)); const d=pm.response.json().data; pm.test('application starts at APPLIED',()=>pm.expect(d.stage).to.eql('APPLIED')); pm.environment.set('applicationId',d.id); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));"
+                  "pm.test('application is created',()=>pm.response.to.have.status(201)); const d=pm.response.json().data; pm.test('application starts at APPLIED',()=>pm.expect(d.stage).to.eql('APPLIED')); pm.environment.set('applicationId',d.id); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5036,7 +5286,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('student application list returns 200',()=>pm.response.to.have.status(200)); pm.test('new application appears',()=>pm.expect(pm.response.json().data.some(x=>x.id===pm.environment.get('applicationId'))).to.eql(true));"
+                  "pm.test('student application list returns 200',()=>pm.response.to.have.status(200)); pm.test('new application appears',()=>pm.expect(pm.response.json().data.some(x=>x.id===pm.environment.get('applicationId'))).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5065,7 +5318,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('student can read own application',()=>pm.response.to.have.status(200)); pm.test('application belongs to this student',()=>pm.expect(pm.response.json().data.studentId).to.eql(pm.environment.get('studentId'))); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));"
+                  "pm.test('student can read own application',()=>pm.response.to.have.status(200)); pm.test('application belongs to this student',()=>pm.expect(pm.response.json().data.studentId).to.eql(pm.environment.get('studentId'))); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5086,7 +5342,7 @@
                 }
               ]
             },
-            "url": "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/applications"
+            "url": "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/applications?stage=APPLIED&stage=UNDER_REVIEW&query=Postman%20Student&learnerType=ENROLLED&batchYear=2026&sort=appliedAt&limit=20"
           },
           "event": [
             {
@@ -5094,7 +5350,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('company application list returns 200',()=>pm.response.to.have.status(200)); pm.test('application appears without contact details before shortlist',()=>{const a=pm.response.json().data.find(x=>x.id===pm.environment.get('applicationId'));pm.expect(a).to.exist;pm.expect(a.contact).to.not.exist;});"
+                  "pm.test('company application list returns 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('recruiter filters return current fixture and PRD student shape',()=>{const a=pm.response.json().data.find(x=>x.id===pm.environment.get('applicationId'));pm.expect(a).to.exist;pm.expect(a.contact).to.not.exist;pm.expect(a.student).to.include({id:a.student.id,name:'Postman Student',learnerType:'ENROLLED',batchYear:2026});pm.expect(a.student).to.have.property('totalExperienceMonths').that.is.a('number');pm.expect(a.student).to.have.property('photoUrl');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5123,7 +5383,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('company can read application',()=>pm.response.to.have.status(200)); pm.test('recruiter response masks contact before shortlist',()=>pm.expect(pm.response.json().data.contact).to.not.exist); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));"
+                  "pm.test('company can read application',()=>pm.response.to.have.status(200)); pm.test('recruiter response masks contact before shortlist',()=>pm.expect(pm.response.json().data.contact).to.not.exist); pm.test('recruiter detail includes PRD student summary',()=>pm.expect(pm.response.json().data.student).to.include.keys('id','name','headline','learnerType','program','batchYear','totalExperienceMonths','photoUrl')); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -5170,7 +5432,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('shortlist transition returns 200',()=>pm.response.to.have.status(200)); pm.test('application advances to SHORTLISTED',()=>pm.expect(pm.response.json().data.stage).to.eql('SHORTLISTED'));"
+                  "pm.test('shortlist transition returns 200',()=>pm.response.to.have.status(200)); pm.test('application advances to SHORTLISTED',()=>pm.expect(pm.response.json().data.stage).to.eql('SHORTLISTED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5256,7 +5521,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('recruiter note is created',()=>pm.response.to.have.status(201)); pm.test('note body is saved',()=>pm.expect(pm.response.json().data.body).to.eql('Candidate shortlisted in the automated flow.'));",
-                  "pm.environment.set('p1NoteId',pm.response.json().data.id||'');"
+                  "pm.environment.set('p1NoteId',pm.response.json().data.id||'');",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5285,7 +5553,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('recruiter notes return 200',()=>pm.response.to.have.status(200)); pm.test('saved note appears',()=>pm.expect(pm.response.json().data.some(n=>n.body==='Candidate shortlisted in the automated flow.')).to.eql(true));"
+                  "pm.test('recruiter notes return 200',()=>pm.response.to.have.status(200)); pm.test('saved note appears',()=>pm.expect(pm.response.json().data.some(n=>n.body==='Candidate shortlisted in the automated flow.')).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5347,7 +5618,7 @@
             "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/withdrawal",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"NOT_INTERESTED\"\n}",
+              "raw": "{\n  \"reason\": \"NOT_INTERESTED\",\n  \"note\": \"Withdrawing from this role for the full-flow contract check.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5361,7 +5632,40 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('withdrawal returns 200',()=>pm.response.to.have.status(200)); pm.test('application is withdrawn',()=>pm.expect(pm.response.json().data.stage).to.eql('WITHDRAWN'));"
+                  "pm.test('withdrawal returns 200',()=>pm.response.to.have.status(200)); pm.test('application is withdrawn',()=>pm.expect(pm.response.json().data.stage).to.eql('WITHDRAWN'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16. Confirm withdrawal note in application history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('withdrawal history returns 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('withdrawal reason and note are saved in history',()=>{const h=pm.response.json().data.history;const last=h[h.length-1];pm.expect(last.toStage).to.eql('WITHDRAWN');pm.expect(last.reasonCode).to.eql('NOT_INTERESTED');pm.expect(last.messageToCandidate).to.eql('Withdrawing from this role for the full-flow contract check.');});"
                 ]
               }
             }
@@ -5391,7 +5695,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('closing job returns 201',()=>pm.response.to.have.status(201));",
-                  "pm.test('job becomes CLOSED',()=>pm.expect(pm.response.json().data.status).to.eql('CLOSED'));"
+                  "pm.test('job becomes CLOSED',()=>pm.expect(pm.response.json().data.status).to.eql('CLOSED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5436,7 +5743,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Talent search returns 200\",()=>pm.response.to.have.status(200));",
-                  "const rows=pm.response.json().data||[]; if(rows[0]) pm.environment.set(\"talentStudentId\",rows[0].studentId);"
+                  "const rows=pm.response.json().data||[]; if(rows[0]) pm.environment.set(\"talentStudentId\",rows[0].studentId);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5474,7 +5785,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Public profile returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Public profile returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5504,7 +5819,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Notification list returns 200\",()=>pm.response.to.have.status(200));",
-                  "const rows=pm.response.json().data||[]; if(rows[0])pm.environment.set(\"p0NotificationId\",rows[0].id);"
+                  "const rows=pm.response.json().data||[]; if(rows[0])pm.environment.set(\"p0NotificationId\",rows[0].id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5534,7 +5853,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Unread count returns 200\",()=>pm.response.to.have.status(200));",
-                  "pm.test(\"unread count is numeric\",()=>pm.expect(pm.response.json().data.unreadCount).to.be.a(\"number\"));"
+                  "pm.test(\"unread count is numeric\",()=>pm.expect(pm.response.json().data.unreadCount).to.be.a(\"number\"));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5586,7 +5908,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Mark read returns 200\",()=>pm.response.to.have.status(201));"
+                  "pm.test(\"Mark read returns 200\",()=>pm.response.to.have.status(201));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5616,7 +5942,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Preference read returns 200\",()=>pm.response.to.have.status(200));",
-                  "const tag=pm.response.headers.get(\"ETag\"); if(tag)pm.environment.set(\"p0PreferencesEtag\",tag);"
+                  "const tag=pm.response.headers.get(\"ETag\"); if(tag)pm.environment.set(\"p0PreferencesEtag\",tag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5673,7 +6003,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Preference update returns 200\",()=>pm.response.to.have.status(200));",
-                  "const tag=pm.response.headers.get(\"ETag\"); if(tag)pm.environment.set(\"p0PreferencesEtag\",tag);"
+                  "const tag=pm.response.headers.get(\"ETag\"); if(tag)pm.environment.set(\"p0PreferencesEtag\",tag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5726,7 +6060,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Staff account is created\",()=>pm.response.to.have.status(201));",
-                  "pm.environment.set(\"p0StaffId\",pm.response.json().data.id);"
+                  "pm.environment.set(\"p0StaffId\",pm.response.json().data.id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5755,7 +6093,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Staff list returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Staff list returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5799,7 +6141,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Staff deactivation succeeds\",()=>pm.response.to.have.status(201));",
-                  "pm.test(\"staff is inactive\",()=>pm.expect(pm.response.json().data.isActive).to.eql(false));"
+                  "pm.test(\"staff is inactive\",()=>pm.expect(pm.response.json().data.isActive).to.eql(false));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5843,7 +6188,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Staff reactivation succeeds\",()=>pm.response.to.have.status(201));",
-                  "pm.test(\"staff is active\",()=>pm.expect(pm.response.json().data.isActive).to.eql(true));"
+                  "pm.test(\"staff is active\",()=>pm.expect(pm.response.json().data.isActive).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -5886,7 +6234,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Company assignment succeeds\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Company assignment succeeds\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5916,7 +6268,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Settings read returns 200\",()=>pm.response.to.have.status(200));",
-                  "const tag=pm.response.headers.get(\"ETag\");if(tag)pm.environment.set(\"p0SettingsEtag\",tag);"
+                  "const tag=pm.response.headers.get(\"ETag\");if(tag)pm.environment.set(\"p0SettingsEtag\",tag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -5973,7 +6329,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Settings update returns 200\",()=>pm.response.to.have.status(200));",
-                  "const tag=pm.response.headers.get(\"ETag\");if(tag)pm.environment.set(\"p0SettingsEtag\",tag);"
+                  "const tag=pm.response.headers.get(\"ETag\");if(tag)pm.environment.set(\"p0SettingsEtag\",tag);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6006,7 +6366,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Password reset request returns generic 202\",()=>pm.response.to.have.status(202));"
+                  "pm.test(\"Password reset request returns generic 202\",()=>pm.response.to.have.status(202));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6038,6 +6402,15 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset('p0PasswordResetToken');"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -6054,7 +6427,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/dev/mailbox?to={{onboardingEmail}}&template=password_reset",
+            "url": "{{baseUrl}}/dev/mailbox?to={{onboardingEmailEncoded}}&template=password_reset",
             "auth": {
               "type": "noauth"
             }
@@ -6095,11 +6468,24 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.environment.get('p0PasswordResetToken')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Password reset confirmation succeeds\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Password reset confirmation succeeds\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6151,7 +6537,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Password change succeeds\",()=>pm.response.to.have.status(200));"
+                  "pm.test('Password change returns 204 with no response body',()=>{pm.response.to.have.status(204);pm.expect(pm.response.text()).to.eql('');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6194,7 +6584,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Logout-all succeeds\",()=>pm.response.to.have.status(200));"
+                  "pm.test('Logout-all returns 204',()=>pm.response.to.have.status(204));",
+                  "pm.test('Logout-all clears refresh cookie and has no body',()=>{pm.expect(pm.response.text()).to.eql('');const c=pm.response.headers.get('Set-Cookie')||'';pm.expect(c).to.match(/(?:refresh_token|__Host-refresh)=/);pm.expect(c).to.match(/(?:Max-Age=0|Expires=Thu, 01 Jan 1970)/i);});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -6218,7 +6612,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"API is live\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"API is live\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6237,7 +6635,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"API and database are ready\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"API and database are ready\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6270,7 +6672,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Legacy registration returns 410\",()=>pm.response.to.have.status(410));"
+                  "pm.test(\"Legacy registration returns 410\",()=>pm.response.to.have.status(410));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6289,7 +6695,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Invalid verification token is rejected\",()=>pm.response.to.have.status(401));"
+                  "pm.test(\"Invalid verification token is rejected\",()=>pm.response.to.have.status(401));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6322,7 +6732,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Invalid confirmation token is rejected\",()=>pm.response.to.have.status(401));"
+                  "pm.test(\"Invalid confirmation token is rejected\",()=>pm.response.to.have.status(401));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6355,7 +6769,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Verification resend returns 202\",()=>pm.response.to.have.status(202));"
+                  "pm.test(\"Verification resend returns 202\",()=>pm.response.to.have.status(202));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6388,7 +6806,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Legacy resend returns 201\",()=>pm.response.to.have.status(201));"
+                  "pm.test(\"Legacy resend returns 201\",()=>pm.response.to.have.status(201));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6417,7 +6839,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Invitation list returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Invitation list returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6446,7 +6872,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Company list returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Company list returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6475,7 +6905,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Company detail returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Company detail returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6504,7 +6938,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Company HR invitation list returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Company HR invitation list returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6600,7 +7038,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Temporary invitation revocation succeeds\",()=>pm.response.to.have.status(201));"
+                  "pm.test(\"Temporary invitation revocation succeeds\",()=>pm.response.to.have.status(201));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6643,7 +7085,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Company user profile update returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Company user profile update returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6672,7 +7118,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Unknown file deletion returns 404\",()=>pm.response.to.have.status(404));"
+                  "pm.test(\"Unknown file deletion returns 404\",()=>pm.response.to.have.status(404));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6701,7 +7151,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Legacy student profile read returns 200\",()=>pm.response.to.have.status(200));"
+                  "pm.test(\"Legacy student profile read returns 200\",()=>pm.response.to.have.status(200));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6744,7 +7198,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Duplicate legacy profile returns 409\",()=>pm.response.to.have.status(409));"
+                  "pm.test(\"Duplicate legacy profile returns 409\",()=>pm.response.to.have.status(409));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6781,7 +7239,9 @@
                 "exec": [
                   "pm.test('01 List my active and revoked sessions HTTP status',()=>pm.response.to.have.status(200));",
                   "const d=pm.response.json().data||[]; pm.test('sessions list contains this user sessions',()=>pm.expect(d).to.be.an('array')); if(d[0]) pm.environment.set('p1SessionId',d[0].sessionId);",
-                  "pm.test('session id captured for revoke',()=>pm.expect(pm.environment.get('p1SessionId')).to.be.a('string').and.not.empty);"
+                  "pm.test('session id captured for revoke',()=>pm.expect(pm.environment.get('p1SessionId')).to.be.a('string').and.not.empty);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
                 ]
               }
             }
@@ -6810,7 +7270,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('02 Revoke one of my sessions HTTP status',()=>pm.response.to.have.status(204));"
+                  "pm.test('02 Revoke one of my sessions HTTP status',()=>pm.response.to.have.status(204));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -6854,7 +7318,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('03 Add one student to allowlist HTTP status',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data; pm.environment.set('p1AllowlistEntryId',d.id); pm.test('allowlist row is available',()=>{pm.expect(d.status).to.eql('AVAILABLE');pm.expect(d.learnerType).to.eql('PLACEMENT_SUPPORT');});"
+                  "const d=pm.response.json().data; pm.environment.set('p1AllowlistEntryId',d.id); pm.test('allowlist row is available',()=>{pm.expect(d.status).to.eql('AVAILABLE');pm.expect(d.learnerType).to.eql('PLACEMENT_SUPPORT');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -6898,7 +7365,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('04 Deactivate the test student HTTP status',()=>pm.response.to.have.status(201));",
-                  "pm.test('student is inactive',()=>pm.expect(pm.response.json().data.isActive).to.eql(false));"
+                  "pm.test('student is inactive',()=>pm.expect(pm.response.json().data.isActive).to.eql(false));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -6942,7 +7412,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('05 Reactivate the test student HTTP status',()=>pm.response.to.have.status(201));",
-                  "pm.test('student is active again',()=>pm.expect(pm.response.json().data.isActive).to.eql(true));"
+                  "pm.test('student is active again',()=>pm.expect(pm.response.json().data.isActive).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -6986,7 +7459,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('06 Rename test program HTTP status',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data; pm.environment.set('p1ProgramOriginalName',d.name==='P1 temporary program name'?'Postman Test Program':d.name); pm.test('program rename saved',()=>pm.expect(d.name).to.eql('P1 temporary program name'));"
+                  "const d=pm.response.json().data; pm.environment.set('p1ProgramOriginalName',d.name==='P1 temporary program name'?'Postman Test Program':d.name); pm.test('program rename saved',()=>pm.expect(d.name).to.eql('P1 temporary program name'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7074,7 +7550,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('08 Correct student enrollment HTTP status',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data; pm.environment.set('p1EnrollmentOriginalCohort','LOCAL-TEST'); pm.environment.set('p1EnrollmentOriginalBatchYear','2026'); pm.test('enrollment fields updated',()=>{pm.expect(d.programId).to.eql(pm.environment.get('programId'));pm.expect(d.cohort).to.eql('P1-TEMP');});"
+                  "const d=pm.response.json().data; pm.environment.set('p1EnrollmentOriginalCohort','LOCAL-TEST'); pm.environment.set('p1EnrollmentOriginalBatchYear','2026'); pm.test('enrollment fields updated',()=>{pm.expect(d.programId).to.eql(pm.environment.get('programId'));pm.expect(d.cohort).to.eql('P1-TEMP');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7210,7 +7689,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('11 Extend company registration invitation HTTP status',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data; pm.test('invitation expiry extended',()=>pm.expect(new Date(d.expiresAt).getTime()).to.be.greaterThan(Date.now()));"
+                  "const d=pm.response.json().data; pm.test('invitation expiry extended',()=>pm.expect(new Date(d.expiresAt).getTime()).to.be.greaterThan(Date.now()));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7254,7 +7736,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('12 Promote company HR member role HTTP status',()=>pm.response.to.have.status(200));",
-                  "pm.test('company member role changed',()=>pm.expect(pm.response.json().data.role).to.eql('COMPANY_ADMIN'));"
+                  "pm.test('company member role changed',()=>pm.expect(pm.response.json().data.role).to.eql('COMPANY_ADMIN'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7390,7 +7875,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('15 Resend HR invitation with a fresh token HTTP status',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data;pm.test('resend invalidated old token and queued new link',()=>{pm.expect(d.status).to.eql('PENDING');pm.expect(d.emailQueued).to.eql(true)});"
+                  "const d=pm.response.json().data;pm.test('resend invalidated old token and queued new link',()=>{pm.expect(d.status).to.eql('PENDING');pm.expect(d.emailQueued).to.eql(true)});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7434,7 +7922,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('16 Add a company email domain HTTP status',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data;pm.environment.set('p1DomainId',d.domainId);pm.test('new domain starts pending verification',()=>pm.expect(d.status).to.eql('PENDING'));"
+                  "const d=pm.response.json().data;pm.environment.set('p1DomainId',d.domainId);pm.test('new domain starts pending verification',()=>pm.expect(d.status).to.eql('PENDING'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7464,7 +7955,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('17 Remove the test company email domain HTTP status',()=>pm.response.to.have.status(200));",
-                  "pm.test('test domain removed',()=>pm.expect(pm.response.json().data.deleted).to.eql(true));"
+                  "pm.test('test domain removed',()=>pm.expect(pm.response.json().data.deleted).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7542,7 +8036,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('19 Delete a draft job HTTP status',()=>pm.response.to.have.status(200));",
-                  "pm.test('draft job deleted',()=>pm.expect(pm.response.json().data.deleted).to.eql(true));"
+                  "pm.test('draft job deleted',()=>pm.expect(pm.response.json().data.deleted).to.eql(true));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7664,7 +8161,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('22 Invite a discoverable student to apply HTTP status',()=>pm.response.to.have.status(201));",
-                  "const d=pm.response.json().data;pm.test('job invitation is saved',()=>{pm.expect(d.studentId).to.eql(pm.environment.get('studentId'));pm.expect(d.status).to.eql('SENT');});"
+                  "const d=pm.response.json().data;pm.test('job invitation is saved',()=>{pm.expect(d.studentId).to.eql(pm.environment.get('studentId'));pm.expect(d.status).to.eql('SENT');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7756,7 +8256,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('24 Bulk transition application stage HTTP status',()=>pm.response.to.have.status(200));",
-                  "const d=pm.response.json().data;pm.test('bulk transition updated the application',()=>{pm.expect(d).to.be.an('array').with.length(1);pm.expect(d[0].stage).to.eql('UNDER_REVIEW');});"
+                  "const d=pm.response.json().data;pm.test('bulk transition updated the application',()=>{pm.expect(d).to.be.an('array').with.length(1);pm.expect(d[0].stage).to.eql('UNDER_REVIEW');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7800,7 +8303,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('25 Update own recruiter note HTTP status',()=>pm.response.to.have.status(200));",
-                  "pm.test('note author can update note',()=>pm.expect(pm.response.json().data.body).to.eql('Updated note from P1 full flow.'));"
+                  "pm.test('note author can update note',()=>pm.expect(pm.response.json().data.body).to.eql('Updated note from P1 full flow.'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7829,7 +8335,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('26 Delete own recruiter note HTTP status',()=>pm.response.to.have.status(204));"
+                  "pm.test('26 Delete own recruiter note HTTP status',()=>pm.response.to.have.status(204));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
                 ]
               }
             }
@@ -7873,7 +8383,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('27 Mark all my notifications read HTTP status',()=>pm.response.to.have.status(200));",
-                  "pm.test('read-all returns a count',()=>pm.expect(pm.response.json().data.updatedCount).to.be.a('number'));"
+                  "pm.test('read-all returns a count',()=>pm.expect(pm.response.json().data.updatedCount).to.be.a('number'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7903,7 +8416,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('28 Read my notification preferences HTTP status',()=>pm.response.to.have.status(200));",
-                  "pm.environment.set('p1NotificationPrefsEtag',pm.response.headers.get('ETag'));pm.test('preferences include channel settings',()=>{const d=pm.response.json().data;pm.expect(d.email).to.be.a('boolean');pm.expect(d.inApp).to.be.a('boolean');});"
+                  "pm.environment.set('p1NotificationPrefsEtag',pm.response.headers.get('ETag'));pm.test('preferences include channel settings',()=>{const d=pm.response.json().data;pm.expect(d.email).to.be.a('boolean');pm.expect(d.inApp).to.be.a('boolean');});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7951,7 +8467,794 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('29 Update notification preferences with ETag HTTP status',()=>pm.response.to.have.status(200));",
-                  "pm.test('preferences were updated',()=>pm.expect(pm.response.json().data).to.eql({email:true,inApp:true,jobAlerts:true,applicationUpdates:true,productUpdates:false}));pm.test('new ETag returned',()=>pm.expect(pm.response.headers.get('ETag')).to.be.a('string'));"
+                  "pm.test('preferences were updated',()=>pm.expect(pm.response.json().data).to.eql({email:true,inApp:true,jobAlerts:true,applicationUpdates:true,productUpdates:false}));pm.test('new ETag returned',()=>pm.expect(pm.response.headers.get('ETag')).to.be.a('string'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "17 - PRD v4 Remaining API Coverage",
+      "description": "Adds the 15 missing PRD behaviors and four exact-contract aliases. Run after P0/P1 fixtures and before Logout. Requires backend/sql/017_remaining_prd_apis.sql.",
+      "item": [
+        {
+          "name": "01 Student import alias - create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{allowlistImportIdempotencyKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/student-email-imports",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileId\": \"{{allowlistFileId}}\",\n  \"programCode\": \"{{programCode}}\",\n  \"learnerType\": \"ENROLLED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Student import alias returns 202', () => pm.response.to.have.status(202));",
+                  "const d=pm.response.json().data; pm.test('import id is returned',()=>pm.expect(d.importId).to.be.a('string')); if(d.importId)pm.environment.set('prdGapImportId',d.importId);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Student import alias - read",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/student-email-imports/{{prdGapImportId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Student import read alias returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('import status is returned',()=>pm.expect(pm.response.json().data.status).to.be.a('string'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Student allowlist alias - list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/student-allowlist?limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Student allowlist alias returns 200', () => pm.response.to.have.status(200));",
+                  "const data=pm.response.json().data; pm.test('allowlist is an array',()=>pm.expect(data).to.be.an('array')); const row=data.find(entry=>entry.email===pm.environment.get('aliasRevocationEmail').toLowerCase()); pm.test('fresh alias revocation entry is available',()=>pm.expect(row?.status).to.eql('AVAILABLE')); if(row?.id)pm.environment.set('revocationEntryId',row.id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Student allowlist alias - revoke",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/student-allowlist/{{revocationEntryId}}/revocation",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Postman PRD route alias verification\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Allowlist revocation alias returns 201', () => pm.response.to.have.status(201));",
+                  "pm.test('allowlist entry was revoked',()=>pm.expect(pm.response.json().data.status).to.eql('REVOKED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Update company permissions",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"1\""
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/companies/{{companyBId}}/permissions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contactRevealStage\": \"SHORTLISTED\",\n  \"talentScope\": {\n    \"batchYears\": [],\n    \"programIds\": [],\n    \"learnerTypes\": []\n  },\n  \"reason\": \"Postman test confirms existing default company access rules remain in place\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Company permissions update returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('company permission fields are returned',()=>pm.expect(pm.response.json().data.contactRevealStage).to.eql('SHORTLISTED'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Create student reapply grant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{prdReapplyGrantKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/students/{{studentId}}/reapply-grants",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jobId\": \"{{jobId}}\",\n  \"reason\": \"Postman flow check for a documented student reapplication exception\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('prdReapplyGrantKey','postman-reapply-'+pm.variables.replaceIn('{{$guid}}'))"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reapply grant returns 201', () => pm.response.to.have.status(201));",
+                  "const d=pm.response.json().data; pm.test('grant expires in the future',()=>pm.expect(Date.parse(d.expiresAt)).to.be.greaterThan(Date.now())); if(d.grantId)pm.environment.set('prdReapplyGrantId',d.grantId);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Read admin audit log",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/audit-logs?limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Audit log returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('audit logs are an array',()=>pm.expect(pm.response.json().data).to.be.an('array'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Apply an administrative company status override",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/overrides",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetType\": \"COMPANY\",\n  \"targetId\": \"{{companyBId}}\",\n  \"action\": \"SET_STATUS\",\n  \"payload\": {\n    \"status\": \"ACTIVE\"\n  },\n  \"reason\": \"Postman flow verifies the auditable administrative override route safely\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Administrative override returns 201', () => pm.response.to.have.status(201));",
+                  "pm.test('override target is the test company',()=>pm.expect(pm.response.json().data.targetId).to.eql(pm.environment.get('companyBId')));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Read platform feature flags",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/feature-flags",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Feature flags returns 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('prdFeatureFlagEtag',pm.response.headers.get('ETag')); pm.test('feature flags object is returned',()=>pm.expect(pm.response.json().data).to.be.an('object'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Update Postman smoke feature flag",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{prdFeatureFlagEtag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/feature-flags/postmanSmokeFlag",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false,\n  \"reason\": \"Postman PRD feature flag endpoint smoke verification\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Feature flag update returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('flag is disabled',()=>pm.expect(pm.response.json().data.enabled).to.eql(false));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Rename catalog skill to its existing test name",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/skills/{{jobSkillId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{adminSkillName}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin skill update returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('skill keeps the test name',()=>pm.expect(pm.response.json().data.name).to.eql(pm.environment.get('adminSkillName')));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 Read parsed resume status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/students/me/resumes/{{resumeId}}/parsed",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{applicationStudentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Parsed resume status returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('resume parse state is explicit',()=>pm.expect(pm.response.json().data.parseStatus).to.be.oneOf(['NOT_STARTED','PROCESSING','COMPLETED','FAILED']));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 Copy the test job as a draft",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/copies",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{companyHrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Job copy returns 201', () => pm.response.to.have.status(201));",
+                  "const d=pm.response.json().data; pm.test('copy is a separate draft',()=>{pm.expect(d.id).not.to.eql(pm.environment.get('jobId'));pm.expect(d.status).to.eql('DRAFT')}); if(d.id)pm.environment.set('prdGapJobCopyId',d.id);",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14 List applications sorted by match score",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/applications?sort=matchScore&limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{companyHrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Match score application sort returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('match score and PRD student fields are present',()=>{const d=pm.response.json().data;pm.expect(d).to.be.an('array');if(d.length){pm.expect(d[0].matchScore).to.be.a('number');pm.expect(d[0].student).to.include.keys('id','name','headline','learnerType','program','batchYear','totalExperienceMonths','photoUrl');}});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15 Read admin platform metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/metrics",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin metrics returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('metrics include student and job counts',()=>{const d=pm.response.json().data;pm.expect(d.students).to.be.a('number');pm.expect(d.jobs).to.be.a('number')});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16 Read admin search filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/search-filters",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Search filters read returns 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('prdSearchFilterEtag',pm.response.headers.get('ETag')); pm.environment.set('prdSearchFilters',JSON.stringify(pm.response.json().data));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });",
+                  "pm.test('advertised JSON response is valid JSON', () => { const type = pm.response.headers.get('Content-Type') || ''; if (/\\bjson\\b/i.test(type) && pm.response.text().length > 0) pm.expect(() => JSON.parse(pm.response.text())).not.to.throw(); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17 Save the existing admin search filters",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{prdSearchFilterEtag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/search-filters",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filters\": {{prdSearchFilters}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Search filters update returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('saved filters are returned',()=>pm.expect(pm.response.json().data).to.be.an('object'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "18 Read company support messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{companyBId}}/support-messages",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{companyHrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Support message list returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('support messages are an array',()=>pm.expect(pm.response.json().data).to.be.an('array'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "19 Send a company support message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{companyBId}}/support-messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Postman full-flow verification message for the PRD support endpoint.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{companyHrAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Support message creation returns 201', () => pm.response.to.have.status(201));",
+                  "pm.test('support message is persisted',()=>pm.expect(pm.response.json().data.id).to.be.a('string'));",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }
@@ -7978,8 +9281,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('logout returns 201', () => pm.response.to.have.status(201));",
-                  "pm.test('logout confirms session end', () => pm.expect(pm.response.json().message).to.eql('Logged out successfully'));"
+                  "pm.test('logout returns 204',()=>pm.response.to.have.status(204));",
+                  "pm.test('logout clears refresh cookie and has no body',()=>{pm.expect(pm.response.text()).to.eql('');const c=pm.response.headers.get('Set-Cookie')||'';pm.expect(c).to.match(/(?:refresh_token|__Host-refresh)=/);pm.expect(c).to.match(/(?:Max-Age=0|Expires=Thu, 01 Jan 1970)/i);});",
+                  "pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));",
+                  "pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });"
                 ]
               }
             }

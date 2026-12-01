@@ -1,0 +1,6 @@
+$kind: collection
+scripts:
+  - type: http:beforeRequest
+    code: if (!pm.environment.get('accessToken')) throw new Error('Run the Authentication folder first.');
+    language: text/javascript
+order: 3000

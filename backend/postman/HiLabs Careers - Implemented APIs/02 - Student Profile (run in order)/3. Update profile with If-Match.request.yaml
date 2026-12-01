@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/profile"
+method: PATCH
+headers:
+  Content-Type: application/json
+  If-Match: "{{profileEtag}}"
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "Postman",
+      "lastName": "Student",
+      "headline": "Updated by Postman",
+      "bio": "Profile PATCH test passed."
+    }
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('profileEtag')) throw new Error('Run Read profile first to capture ETag.');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('profile update returns 200', () => pm.response.to.have.status(200));
+      const etag = pm.response.headers.get('ETag');
+      if (etag) pm.environment.set('profileEtag', etag);
+    language: text/javascript
+order: 3000

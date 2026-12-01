@@ -103,6 +103,7 @@ export class AuthController {
 
   // LOGOUT
   @Post('logout')
+  @HttpCode(204)
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -121,7 +122,7 @@ export class AuthController {
   }
 
   @Post('logout-all')
-  @HttpCode(200)
+  @HttpCode(204)
   @UseGuards(JwtAuthGuard)
   async logoutAll(
     @Req() request: Request & { user?: { id: string; email: string; role: string } },
@@ -143,7 +144,7 @@ export class AuthController {
   }
 
   @Post('password/change')
-  @HttpCode(200)
+  @HttpCode(204)
   @UseGuards(JwtAuthGuard)
   async changePassword(
     @Req() request: Request & { user?: { id: string; email: string; role: string } },

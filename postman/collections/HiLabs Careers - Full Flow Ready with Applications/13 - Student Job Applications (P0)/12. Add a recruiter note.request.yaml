@@ -19,6 +19,10 @@ scripts:
     code: pm.environment.set('applicationNoteIdempotencyKey', 'app-note-' + Date.now() + '-' + Math.random().toString(36).slice(2,10));
     language: text/javascript
   - type: afterResponse
-    code: pm.test('recruiter note is created',()=>pm.response.to.have.status(201)); pm.test('note body is saved',()=>pm.expect(pm.response.json().data.body).to.eql('Candidate shortlisted in the automated flow.')); pm.environment.set('p1NoteId',pm.response.json().data.id||'');
+    code: |-
+      pm.test('recruiter note is created',()=>pm.response.to.have.status(201)); pm.test('note body is saved',()=>pm.expect(pm.response.json().data.body).to.eql('Candidate shortlisted in the automated flow.')); pm.environment.set('p1NoteId',pm.response.json().data.id||'');
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 16000

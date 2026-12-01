@@ -24,6 +24,14 @@ type AuthenticatedRequest = Request & { user?: Actor };
 export class JobsController {
   constructor(private readonly jobs: JobsService) {}
 
+  @Post('companies/:companyId/jobs/:jobId/copies')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('COMPANY_USER')
+  @HttpCode(201)
+  async copyJob(@Req() request: AuthenticatedRequest, @Param('companyId') companyId: string, @Param('jobId') jobId: string, @Res({passthrough:true}) response: Response) {
+    const result=await this.jobs.copyJob(request.user!,companyId,jobId); response.setHeader('ETag',result.etag); return {data:result.data};
+  }
+
   @Post('companies/:companyId/jobs')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('COMPANY_USER')

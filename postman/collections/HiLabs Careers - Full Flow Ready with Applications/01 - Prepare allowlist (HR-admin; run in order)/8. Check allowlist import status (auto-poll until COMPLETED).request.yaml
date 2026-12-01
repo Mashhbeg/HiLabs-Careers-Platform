@@ -14,5 +14,7 @@ scripts:
       pm.test('import status returns 200', () => pm.response.to.have.status(200));
       const status = pm.response.json().data.status; pm.environment.set('allowlistImportStatus', status);
       if (status === 'PROCESSING') { const n = Number(pm.environment.get('allowlistImportPollCount') || '0') + 1; pm.environment.set('allowlistImportPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('allowlist import completes within 30 polls', () => pm.expect(status).to.eql('COMPLETED')); } else { pm.environment.unset('allowlistImportPollCount'); pm.test('allowlist import completed', () => pm.expect(status).to.eql('COMPLETED')); }
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
     language: text/javascript
 order: 9000

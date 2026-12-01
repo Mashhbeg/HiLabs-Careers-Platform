@@ -1,0 +1,32 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/companies/{{companyBId}}/permissions"
+method: PATCH
+headers:
+  Content-Type: application/json
+  If-Match: "\"1\""
+body:
+  type: json
+  content: |-
+    {
+      "contactRevealStage": "SHORTLISTED",
+      "talentScope": {
+        "batchYears": [],
+        "programIds": [],
+        "learnerTypes": []
+      },
+      "reason": "Postman test confirms existing default company access rules remain in place"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Company permissions update returns 200', () => pm.response.to.have.status(200));
+      pm.test('company permission fields are returned',()=>pm.expect(pm.response.json().data.contactRevealStage).to.eql('SHORTLISTED'));
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
+    language: text/javascript
+order: 5000

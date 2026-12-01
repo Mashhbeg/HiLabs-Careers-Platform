@@ -72,10 +72,37 @@ export class StudentOnboardingController {
     );
   }
 
+  // PRD v4 route aliases; keep the earlier allowlist URLs working for existing collections.
+  @Post('admin/student-email-imports')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PORTAL_HR', 'MASTER_ADMIN')
+  @HttpCode(202)
+  startStudentEmailImport(
+    @Req() request: RequestWithUser,
+    @Body() body: unknown,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.onboarding.startAllowlistImport(
+      request.user as { id: string; role: 'PORTAL_HR' | 'MASTER_ADMIN' },
+      body,
+      idempotencyKey,
+    );
+  }
+
   @Get('admin/allowlist/imports/:importId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('PORTAL_HR', 'MASTER_ADMIN')
   getAllowlistImport(@Req() request: RequestWithUser, @Param('importId') importId: string) {
+    return this.onboarding.getAllowlistImport(
+      request.user as { id: string; role: 'PORTAL_HR' | 'MASTER_ADMIN' },
+      importId,
+    );
+  }
+
+  @Get('admin/student-email-imports/:importId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PORTAL_HR', 'MASTER_ADMIN')
+  getStudentEmailImport(@Req() request: RequestWithUser, @Param('importId') importId: string) {
     return this.onboarding.getAllowlistImport(
       request.user as { id: string; role: 'PORTAL_HR' | 'MASTER_ADMIN' },
       importId,
@@ -92,10 +119,35 @@ export class StudentOnboardingController {
     );
   }
 
+  @Get('admin/student-allowlist')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PORTAL_HR', 'MASTER_ADMIN')
+  listStudentAllowlist(@Req() request: RequestWithUser, @Query() query: Record<string, unknown>) {
+    return this.onboarding.listAllowlist(
+      request.user as { id: string; role: 'PORTAL_HR' | 'MASTER_ADMIN' },
+      query,
+    );
+  }
+
   @Post('admin/allowlist/:entryId/revoke')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('PORTAL_HR', 'MASTER_ADMIN')
   revokeAllowlistEntry(
+    @Req() request: RequestWithUser,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    return this.onboarding.revokeAllowlistEntry(
+      request.user as { id: string; role: 'PORTAL_HR' | 'MASTER_ADMIN' },
+      entryId,
+      body,
+    );
+  }
+
+  @Post('admin/student-allowlist/:entryId/revocation')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PORTAL_HR', 'MASTER_ADMIN')
+  revokeStudentAllowlistEntry(
     @Req() request: RequestWithUser,
     @Param('entryId') entryId: string,
     @Body() body: unknown,

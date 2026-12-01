@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{testEmail}}",
+      "password": "{{testPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      const guid = pm.variables.replaceIn('{{$guid}}');
+      pm.environment.set('testEmail', `postman.${guid}@example.test`);
+      if (!pm.environment.get('testPassword')) throw new Error('Set testPassword in the environment.');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('register returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      pm.test('registration returns verificationLink', () => pm.expect(body.verificationLink).to.be.a('string'));
+      if (body.verificationLink) { const match = body.verificationLink.match(/[?&]token=([^&]+)/); if (match) pm.environment.set('verificationToken', decodeURIComponent(match[1])); }
+      if (body.user?.id) pm.environment.set('studentId', body.user.id);
+    language: text/javascript
+order: 1000

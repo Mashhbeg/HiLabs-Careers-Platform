@@ -16,6 +16,8 @@ export class PlatformService {
     return this.db.withUserContext(actor.id, actor.role, async (c) => {
       if (actor.role === 'COMPANY_USER') await this.requireCompanyMember(c, actor.id, companyId);
       else await this.requireCompany(c, companyId);
+      const scopeResult=await c.query('SELECT talent_scope FROM public.companies WHERE id=$1',[companyId]);
+      const scope=scopeResult.rows[0]?.talent_scope??{batchYears:[],programIds:[],learnerTypes:[]};
       const result = await c.query(
         `SELECT sp.user_id AS "studentId", sp.first_name AS "firstName", sp.last_name AS "lastName",
                 sp.headline, sp.location, sp.experience_level AS "experienceLevel",
@@ -24,8 +26,11 @@ export class PlatformService {
                 sp.updated_at AS "updatedAt"
          FROM public.student_profiles sp LEFT JOIN public.programs p ON p.id=sp.program_id
          WHERE sp.discoverable IS TRUE
+           AND (COALESCE(jsonb_array_length($3::jsonb->'batchYears'),0)=0 OR sp.batch_year=ANY(ARRAY(SELECT jsonb_array_elements_text($3::jsonb->'batchYears'))::int[]))
+           AND (COALESCE(jsonb_array_length($3::jsonb->'programIds'),0)=0 OR sp.program_id::text=ANY(ARRAY(SELECT jsonb_array_elements_text($3::jsonb->'programIds'))))
+           AND (COALESCE(jsonb_array_length($3::jsonb->'learnerTypes'),0)=0 OR sp.learner_type=ANY(ARRAY(SELECT jsonb_array_elements_text($3::jsonb->'learnerTypes'))))
            AND ($1::text='' OR concat_ws(' ',sp.first_name,sp.last_name,sp.headline,sp.location) ILIKE '%'||$1||'%')
-         ORDER BY sp.updated_at DESC, sp.user_id LIMIT $2`, [term, limit]);
+         ORDER BY sp.updated_at DESC, sp.user_id LIMIT $2`, [term, limit,JSON.stringify(scope)]);
       return { data: result.rows, meta: { limit } };
     }, { readOnly: true });
   }

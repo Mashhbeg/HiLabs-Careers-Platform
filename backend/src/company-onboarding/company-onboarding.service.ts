@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   GoneException,
   Injectable,
   NotFoundException,
@@ -454,11 +455,44 @@ export class CompanyOnboardingService {
     const result = await this.database.withUserContext(actor.id, actor.role, (client) => client.query(
       `SELECT id AS "companyId",name,website,location,linkedin_url AS "linkedinUrl",gstin,
               email_domains AS "emailDomains",status,verification_checklist AS "verificationChecklist",
-              verification_note AS note,decided_by AS "decidedBy",decided_at AS "decidedAt",created_at AS "createdAt"
+              verification_note AS note,decided_by AS "decidedBy",decided_at AS "decidedAt",created_at AS "createdAt",
+              contact_reveal_stage AS "contactRevealStage",talent_scope AS "talentScope",permissions_revision AS revision
        FROM public.companies WHERE id=$1`, [id],
     ));
     if (!result.rows[0]) throw new NotFoundException('Company not found');
-    return { data: result.rows[0] };
+    return { data: result.rows[0], etag: `"${result.rows[0].revision}"` };
+  }
+
+  async updateCompanyPermissions(actor: Actor, id: string, body: unknown, ifMatch?: string) {
+    const input = this.object(body);
+    this.only(input, ['contactRevealStage', 'talentScope', 'reason']);
+    if (!ifMatch) throw new HttpException({ code: 'IF_MATCH_REQUIRED', message: 'If-Match header is required' }, 428);
+    const reason = this.text(input.reason, 'reason', 5, 1000);
+    const stage = input.contactRevealStage;
+    if (!['APPLIED', 'SHORTLISTED', 'INTERVIEW', 'OFFERED'].includes(String(stage))) throw this.validation('contactRevealStage must be APPLIED, SHORTLISTED, INTERVIEW, or OFFERED');
+    const scope = this.object(input.talentScope);
+    this.only(scope, ['batchYears', 'programIds', 'learnerTypes']);
+    const list = (value: unknown, key: string) => {
+      if (!Array.isArray(value) || value.length > 100 || value.some((v) => !['string', 'number'].includes(typeof v))) throw this.validation(`talentScope.${key} must be an array with at most 100 scalar values`);
+      return value;
+    };
+    const talentScope = {
+      batchYears: list(scope.batchYears ?? [], 'batchYears').map(Number),
+      programIds: list(scope.programIds ?? [], 'programIds').map(String),
+      learnerTypes: list(scope.learnerTypes ?? [], 'learnerTypes').map(String),
+    };
+    return this.database.withUserContext(actor.id, actor.role, async (client) => {
+      const current = await client.query('SELECT permissions_revision FROM public.companies WHERE id=$1 FOR UPDATE', [id]);
+      if (!current.rowCount) throw new NotFoundException('Company not found');
+      if (ifMatch.replace(/^W\//, '').replaceAll('"', '') !== String(current.rows[0].permissions_revision)) throw new ConflictException({ code: 'ETAG_MISMATCH', message: 'Company permissions changed; fetch them and retry' });
+      const updated = await client.query(`UPDATE public.companies SET contact_reveal_stage=$2,talent_scope=$3::jsonb,
+          permissions_revision=permissions_revision+1,updated_at=now() WHERE id=$1
+          RETURNING contact_reveal_stage AS "contactRevealStage",talent_scope AS "talentScope",permissions_revision AS revision,updated_at AS "updatedAt"`,
+        [id, stage, JSON.stringify(talentScope)]);
+      await client.query(`INSERT INTO public.platform_audit_log(actor_user_id,action,subject_type,subject_id,details)
+        VALUES($1,'COMPANY_PERMISSIONS_UPDATED','COMPANY',$2,$3::jsonb)`, [actor.id, id, JSON.stringify({ reason, ...updated.rows[0] })]);
+      return { data: updated.rows[0], etag: `"${updated.rows[0].revision}"` };
+    });
   }
 
   async verificationDecision(actor: Actor, id: string, body: unknown) {

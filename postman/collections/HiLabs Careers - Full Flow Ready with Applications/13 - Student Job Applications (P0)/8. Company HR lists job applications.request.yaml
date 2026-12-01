@@ -1,5 +1,5 @@
 $kind: http-request
-url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/applications"
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/applications?stage=APPLIED&stage=UNDER_REVIEW&query=Postman%20Student&learnerType=ENROLLED&batchYear=2026&sort=appliedAt&limit=20"
 method: GET
 auth:
   type: bearer
@@ -7,6 +7,10 @@ auth:
     token: "{{companyHrAccessToken}}"
 scripts:
   - type: afterResponse
-    code: pm.test('company application list returns 200',()=>pm.response.to.have.status(200)); pm.test('application appears without contact details before shortlist',()=>{const a=pm.response.json().data.find(x=>x.id===pm.environment.get('applicationId'));pm.expect(a).to.exist;pm.expect(a.contact).to.not.exist;});
+    code: |-
+      pm.test('company application list returns 200',()=>pm.response.to.have.status(200)); pm.test('recruiter filters return the current fixture without contact details',()=>{const a=pm.response.json().data.find(x=>x.id===pm.environment.get('applicationId'));pm.expect(a).to.exist;pm.expect(a.contact).to.not.exist;pm.expect(a.student).to.include({id:a.student.id,name:'Postman Student',learnerType:'ENROLLED',batchYear:2026});pm.expect(a.student).to.have.property('totalExperienceMonths').that.is.a('number');pm.expect(a.student).to.have.property('photoUrl');});
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 12000

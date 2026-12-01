@@ -11,5 +11,7 @@ scripts:
       pm.test('01 List my active and revoked sessions HTTP status',()=>pm.response.to.have.status(200));
       const d=pm.response.json().data||[]; pm.test('sessions list contains this user sessions',()=>pm.expect(d).to.be.an('array')); if(d[0]) pm.environment.set('p1SessionId',d[0].sessionId);
       pm.test('session id captured for revoke',()=>pm.expect(pm.environment.get('p1SessionId')).to.be.a('string').and.not.empty);
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
     language: text/javascript
 order: 1000

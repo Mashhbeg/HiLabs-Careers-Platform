@@ -27,6 +27,11 @@ type AuthenticatedRequest = Request & { user?: { id: string; role: string } };
 export class ResumeController {
   constructor(private readonly resumeService: ResumeService) {}
 
+  @Get(':resumeId/parsed')
+  getParsedResume(@Req() request: AuthenticatedRequest, @Param('resumeId') resumeId: string) {
+    return this.resumeService.getParsedResume(request.user!.id, resumeId);
+  }
+
   @Get()
   getResumes(
     @Req() request: AuthenticatedRequest,

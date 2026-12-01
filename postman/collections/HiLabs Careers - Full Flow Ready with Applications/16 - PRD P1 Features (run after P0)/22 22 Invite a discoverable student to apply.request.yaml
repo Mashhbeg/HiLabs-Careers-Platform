@@ -19,5 +19,8 @@ scripts:
     code: |-
       pm.test('22 Invite a discoverable student to apply HTTP status',()=>pm.response.to.have.status(201));
       const d=pm.response.json().data;pm.test('job invitation is saved',()=>{pm.expect(d.studentId).to.eql(pm.environment.get('studentId'));pm.expect(d.status).to.eql('SENT');});
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 22000

@@ -15,5 +15,7 @@ scripts:
       const d = pm.response.json().data; const clean = d.status === 'READY' && d.virusScanStatus === 'CLEAN';
       pm.test('CSV scan completes cleanly', () => { pm.expect(['PENDING','READY']).to.include(d.status); pm.expect(['PENDING','CLEAN']).to.include(d.virusScanStatus); if (d.status === 'READY') pm.expect(d.virusScanStatus).to.eql('CLEAN'); });
       if (clean) { pm.environment.set('allowlistScanClean','true'); pm.environment.unset('allowlistScanPollCount'); } else if (d.status === 'PENDING' && d.virusScanStatus === 'PENDING') { const n = Number(pm.environment.get('allowlistScanPollCount') || '0') + 1; pm.environment.set('allowlistScanPollCount', String(n)); if (n < 30) { pm.execution.setNextRequest(pm.info.requestName); } else pm.test('CSV scan completed within 30 polls', () => pm.expect(clean).to.eql(true)); }
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
     language: text/javascript
 order: 7000

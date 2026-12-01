@@ -3,6 +3,7 @@ import {
   HttpException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   PreconditionFailedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -53,6 +54,24 @@ export class SkillsService {
       }
       console.error('Create catalog skill error:', error);
       throw new InternalServerErrorException('Unable to create skill');
+    }
+  }
+
+  async renameCatalogSkill(actorId: string, actorRole: string, skillId: string, body: unknown) {
+    const name = this.validateCatalogBody(body);
+    try {
+      return await this.database.withUserContext(actorId, actorRole, async client => {
+        const updated = await client.query(`UPDATE public.skills SET name=$2,updated_at=now() WHERE id=$1
+          RETURNING id,name,created_at AS "createdAt",updated_at AS "updatedAt"`, [skillId,name]);
+        if (!updated.rowCount) throw new NotFoundException({code:'SKILL_NOT_FOUND',message:'Skill not found'});
+        await client.query(`INSERT INTO public.platform_audit_log(actor_user_id,action,subject_type,subject_id,details)
+          VALUES($1,'SKILL_RENAMED','SKILL',$2,$3::jsonb)`, [actorId,skillId,JSON.stringify({name})]);
+        return {message:'Skill updated successfully',data:updated.rows[0]};
+      });
+    } catch (error) {
+      if (error instanceof NotFoundException || error instanceof ConflictException) throw error;
+      if ((error as {code?:string})?.code==='23505') throw new ConflictException({code:'SKILL_ALREADY_EXISTS',message:'A skill with this name already exists'});
+      throw error;
     }
   }
 

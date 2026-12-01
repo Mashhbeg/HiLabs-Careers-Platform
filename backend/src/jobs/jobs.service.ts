@@ -53,6 +53,21 @@ const JOB_SELECT = `
 export class JobsService {
   constructor(private readonly database: DatabaseService) {}
 
+  async copyJob(actor: Actor, companyId: string, jobId: string) {
+    return this.database.withUserContext(actor.id, actor.role, async client => {
+      await this.companyAccess(client, actor, companyId);
+      const source = await client.query(`SELECT * FROM public.jobs WHERE id=$1 AND company_id=$2`, [jobId,companyId]);
+      if (!source.rowCount) throw new NotFoundException({code:'NOT_FOUND',message:'Job not found'});
+      const j=source.rows[0];
+      const inserted=await client.query(`INSERT INTO public.jobs(company_id,created_by,title,description,employment_type,work_mode,locations,openings,salary,min_experience_months,count_internships,eligibility,application_deadline,status,revision)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'DRAFT',1) RETURNING id`,
+        [companyId,actor.id,`${j.title} (Copy)`.slice(0,180),j.description,j.employment_type,j.work_mode,j.locations,j.openings,j.salary,j.min_experience_months,j.count_internships,j.eligibility,j.application_deadline]);
+      await client.query(`INSERT INTO public.job_skills(job_id,skill_id,mandatory) SELECT $1,skill_id,mandatory FROM public.job_skills WHERE job_id=$2`,[inserted.rows[0].id,jobId]);
+      const result=this.present(await this.getJobRow(client,inserted.rows[0].id,companyId));
+      return {data:result,etag:this.etag(result.revision)};
+    });
+  }
+
   async createJob(actor: Actor, companyId: string, body: unknown, key?: string) {
     this.validateIdempotencyKey(key);
     const input = this.validateJob(body, true);

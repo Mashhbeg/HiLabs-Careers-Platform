@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/refresh"
+method: POST
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('refresh returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      pm.test('refresh returns accessToken', () => pm.expect(body.accessToken).to.be.a('string'));
+      if (body.accessToken) pm.environment.set('accessToken', body.accessToken);
+    language: text/javascript
+order: 5000

@@ -22,5 +22,8 @@ scripts:
       pm.test('admin creates catalog skill', () => pm.response.to.have.status(201));
       pm.test('created skill has id and name', () => { const data = pm.response.json().data; pm.expect(data.id).to.be.a('string'); pm.expect(data.name).to.eql(pm.environment.get('adminSkillName')); });
       const skill = pm.response.json().data; if (skill?.id) pm.environment.set('jobSkillId', skill.id);
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 2000

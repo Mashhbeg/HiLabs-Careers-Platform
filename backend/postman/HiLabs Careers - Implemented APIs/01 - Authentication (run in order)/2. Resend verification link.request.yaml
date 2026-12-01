@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/resend-verification"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{testEmail}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('resend returns 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      pm.test('resend returns a fresh verificationLink', () => pm.expect(body.verificationLink).to.be.a('string'));
+      if (body.verificationLink) { const match = body.verificationLink.match(/[?&]token=([^&]+)/); if (match) pm.environment.set('verificationToken', decodeURIComponent(match[1])); }
+    language: text/javascript
+order: 2000

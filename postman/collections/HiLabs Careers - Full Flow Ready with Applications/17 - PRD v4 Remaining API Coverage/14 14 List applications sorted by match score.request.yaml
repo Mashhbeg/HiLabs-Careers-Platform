@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/companies/{{companyBId}}/jobs/{{jobId}}/applications?sort=matchScore&limit=20"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{companyHrAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Match score application sort returns 200', () => pm.response.to.have.status(200));
+      pm.test('match score fields and contract student shape are present',()=>{const d=pm.response.json().data;pm.expect(d).to.be.an('array');if(d.length){pm.expect(d[0].matchScore).to.be.a('number');pm.expect(d[0].student).to.include.keys('id','name','headline','learnerType','program','batchYear','totalExperienceMonths','photoUrl');}});
+    language: text/javascript
+order: 14000

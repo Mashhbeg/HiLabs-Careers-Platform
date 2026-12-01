@@ -12,6 +12,16 @@ auth:
     token: "{{applicationStudentToken}}"
 scripts:
   - type: afterResponse
-    code: pm.test("Logout-all succeeds",()=>pm.response.to.have.status(200));
+    code: |-
+      pm.test('Logout-all returns 204', () => pm.response.to.have.status(204));
+      pm.test('Logout-all clears the refresh cookie and has no response body', () => {
+        pm.expect(pm.response.text()).to.eql('');
+        const cookie = pm.response.headers.get('Set-Cookie') || '';
+        pm.expect(cookie).to.match(/(?:refresh_token|__Host-refresh)=/);
+        pm.expect(cookie).to.match(/(?:Max-Age=0|Expires=Thu, 01 Jan 1970)/i);
+      });
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 20000

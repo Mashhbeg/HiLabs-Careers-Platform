@@ -7,6 +7,6 @@ auth:
     token: "{{companyHrAccessToken}}"
 scripts:
   - type: afterResponse
-    code: pm.test('company can read application',()=>pm.response.to.have.status(200)); pm.test('recruiter response masks contact before shortlist',()=>pm.expect(pm.response.json().data.contact).to.not.exist); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));
+    code: pm.test('company can read application',()=>pm.response.to.have.status(200)); pm.test('recruiter response masks contact before shortlist',()=>pm.expect(pm.response.json().data.contact).to.not.exist); pm.test('recruiter detail includes PRD student summary',()=>pm.expect(pm.response.json().data.student).to.include.keys('id','name','headline','learnerType','program','batchYear','totalExperienceMonths','photoUrl')); pm.environment.set('applicationEtag',pm.response.headers.get('ETag'));
     language: text/javascript
 order: 13000

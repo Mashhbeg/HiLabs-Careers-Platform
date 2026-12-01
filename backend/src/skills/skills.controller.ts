@@ -4,6 +4,8 @@ import {
   Get,
   Headers,
   Post,
+  Patch,
+  Param,
   Put,
   Req,
   Res,
@@ -63,7 +65,7 @@ export class StudentSkillsController {
 
 @Controller('api/v1/admin/skills')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('PORTAL_HR')
+@Roles('PORTAL_HR', 'MASTER_ADMIN')
 export class AdminSkillsController {
   constructor(private readonly skillsService: SkillsService) {}
 
@@ -77,5 +79,10 @@ export class AdminSkillsController {
       request.user!.role,
       body,
     );
+  }
+
+  @Patch(':skillId')
+  renameCatalogSkill(@Req() request: AuthenticatedRequest, @Param('skillId') skillId: string, @Body() body: unknown) {
+    return this.skillsService.renameCatalogSkill(request.user!.id, request.user!.role, skillId, body);
   }
 }

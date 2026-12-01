@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/student/profile"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('profile read returns 200', () => pm.response.to.have.status(200));
+      const etag = pm.response.headers.get('ETag');
+      pm.test('profile response includes ETag', () => pm.expect(etag).to.be.a('string').and.not.empty);
+      if (etag) pm.environment.set('profileEtag', etag);
+    language: text/javascript
+order: 2000

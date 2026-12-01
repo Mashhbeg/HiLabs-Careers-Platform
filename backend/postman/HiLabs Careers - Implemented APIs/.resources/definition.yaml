@@ -1,0 +1,24 @@
+$kind: collection
+description: Run the collection from top to bottom. It covers the currently implemented auth, student profile, profile completion, and student education APIs. The auth flow creates a uniquely named development test account; use only a development/test database. Select the companion environment and set baseUrl and testPassword. Postman’s cookie jar must remain enabled for refresh/logout.
+variables:
+  baseUrl: http://localhost:3000
+  testEmail: ""
+  testPassword: PostmanTest!234
+  verificationToken: ""
+  accessToken: ""
+  studentId: ""
+  profileEtag: ""
+  educationId: ""
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      const configuredBaseUrl = pm.environment.get('baseUrl') || pm.collectionVariables.get('baseUrl');
+      if (!configuredBaseUrl) throw new Error('Set baseUrl in the selected Postman environment.');
+      pm.environment.set('baseUrl', configuredBaseUrl.replace(/\/+$/, ''));
+    language: text/javascript
+auth:
+  - id: 7395f7c1-bd3d-4ffd-9915-7ec741506132
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{accessToken}}"

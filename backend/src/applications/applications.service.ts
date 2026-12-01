@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, PreconditionFailedException, UnprocessableEntityException } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 import { ProfileCompletionService } from '../student/profile-completion.service.js';
 
@@ -26,7 +26,12 @@ export class ApplicationsService {
       if(new Date(job.application_deadline).getTime()<=Date.now())throw new UnprocessableEntityException({code:'JOB_DEADLINE_PASSED',message:'The application deadline has passed'});
       const old=await client.query(`SELECT a.stage,COALESCE((SELECT max(h.created_at) FROM public.application_stage_history h WHERE h.application_id=a.id AND h.to_stage='WITHDRAWN'),a.applied_at) AS withdrawn_at FROM public.job_applications a WHERE a.student_id=$1 AND a.job_id=$2 ORDER BY a.applied_at DESC LIMIT 1`,[actor.id,jobId]);
       if(old.rowCount && old.rows[0].stage!=='WITHDRAWN')throw new ConflictException({code:'APPLICATION_ALREADY_EXISTS',message:'An application already exists for this job'});
-      if(old.rowCount && new Date(old.rows[0].withdrawn_at).getTime()>Date.now()-90*86400000)throw new ConflictException({code:'REAPPLY_COOLDOWN',availableFrom:new Date(new Date(old.rows[0].withdrawn_at).getTime()+90*86400000).toISOString(),message:'You can reapply 90 days after withdrawing'});
+      let grantId:string|null=null;
+      if(old.rowCount && new Date(old.rows[0].withdrawn_at).getTime()>Date.now()-90*86400000){
+        const grant=await client.query(`SELECT id FROM public.student_reapply_grants WHERE student_id=$1 AND job_id=$2 AND used_at IS NULL AND expires_at>now() ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[actor.id,jobId]);
+        if(!grant.rowCount)throw new ConflictException({code:'REAPPLY_COOLDOWN',availableFrom:new Date(new Date(old.rows[0].withdrawn_at).getTime()+90*86400000).toISOString(),message:'You can reapply 90 days after withdrawing unless a portal staff grant is active'});
+        grantId=grant.rows[0].id;
+      }
       const eligibility=job.eligibility??{};
       const candidate=await client.query(`SELECT learner_type AS "learnerType",program_id AS "programId",batch_year AS "batchYear" FROM public.student_profiles WHERE user_id=$1`,[actor.id]);
       const p=candidate.rows[0];
@@ -45,16 +50,111 @@ export class ApplicationsService {
       const added=await client.query(`INSERT INTO public.job_applications(job_id,company_id,student_id,resume_id,cover_letter,student_snapshot,qualification,qualification_reasons,idempotency_key,request_hash)
         VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10) RETURNING *`,[jobId,job.company_id,actor.id,resume.rows[0].id,coverLetter,JSON.stringify(snapshot),reasons.length?'NOT_QUALIFIED':'QUALIFIED',reasons,key,requestHash]);
       const a=added.rows[0]; await client.query(`INSERT INTO public.application_stage_history(application_id,changed_by,to_stage) VALUES($1,$2,'APPLIED')`,[a.id,actor.id]);
+      if(grantId)await client.query('UPDATE public.student_reapply_grants SET used_at=now() WHERE id=$1',[grantId]);
       return {data:this.publicApplication(a),etag:this.etag(a.revision),replayed:false};
     });
   }
 
   listMine(actor:ApplicationActor,q:Record<string,unknown>){const limit=this.limit(q.limit);return this.db.withUserContext(actor.id,actor.role,async c=>{const r=await c.query(`SELECT a.*,j.title AS "jobTitle",j.status AS "jobStatus",co.name AS "companyName" FROM public.job_applications a JOIN public.jobs j ON j.id=a.job_id JOIN public.companies co ON co.id=a.company_id WHERE a.student_id=$1 AND ($2::text IS NULL OR a.stage=$2) ORDER BY a.applied_at DESC,a.id DESC LIMIT $3`,[actor.id,q.stage?String(q.stage).toUpperCase():null,limit]);return {data:r.rows.map(x=>this.publicApplication(x))};},{readOnly:true});}
-  async getMine(actor:ApplicationActor,id:string){return this.db.withUserContext(actor.id,actor.role,async c=>{const a=await this.findApplication(c,id);if(a.student_id!==actor.id)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});const h=await c.query(`SELECT from_stage AS "fromStage",to_stage AS "toStage",message_to_candidate AS "messageToCandidate",created_at AS "createdAt" FROM public.application_stage_history WHERE application_id=$1 ORDER BY created_at,id`,[id]);return {data:{...this.publicApplication(a),history:h.rows},etag:this.etag(a.revision)};},{readOnly:true});}
-  async withdraw(actor:ApplicationActor,id:string,ifMatch:string|undefined,body:unknown){if(!ifMatch)throw new HttpException({code:'IF_MATCH_REQUIRED',message:'If-Match header is required'},428);const x=this.obj(body);this.only(x,['reason']);const reason=this.oneOf(x.reason,'reason',WITHDRAWAL_REASONS);return this.db.withUserContext(actor.id,actor.role,async c=>{const a=await this.findApplication(c,id,true);if(a.student_id!==actor.id)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});this.checkEtag(a,ifMatch);if(['HIRED','REJECTED','WITHDRAWN'].includes(a.stage))throw new ConflictException({code:'INVALID_TRANSITION',message:'This application can no longer be withdrawn'});const old=a.stage;const r=await c.query(`UPDATE public.job_applications SET stage='WITHDRAWN',revision=revision+1,updated_at=now() WHERE id=$1 RETURNING *`,[id]);await c.query(`INSERT INTO public.application_stage_history(application_id,changed_by,from_stage,to_stage,reason_code) VALUES($1,$2,$3,'WITHDRAWN',$4)`,[id,actor.id,old,reason]);return {data:this.publicApplication(r.rows[0]),etag:this.etag(r.rows[0].revision)};});}
+  async getMine(actor:ApplicationActor,id:string){return this.db.withUserContext(actor.id,actor.role,async c=>{const a=await this.findApplication(c,id);if(a.student_id!==actor.id)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});const h=await c.query(`SELECT from_stage AS "fromStage",to_stage AS "toStage",reason_code AS "reasonCode",message_to_candidate AS "messageToCandidate",created_at AS "createdAt" FROM public.application_stage_history WHERE application_id=$1 ORDER BY created_at,id`,[id]);return {data:{...this.publicApplication(a),history:h.rows},etag:this.etag(a.revision)};},{readOnly:true});}
+  async withdraw(actor:ApplicationActor,id:string,ifMatch:string|undefined,body:unknown){if(!ifMatch)throw new HttpException({code:'IF_MATCH_REQUIRED',message:'If-Match header is required'},428);const x=this.obj(body);this.only(x,['reason','note']);const reason=this.oneOf(x.reason,'reason',WITHDRAWAL_REASONS);const note=x.note===undefined?null:this.text(x.note,'note',0,2000);return this.db.withUserContext(actor.id,actor.role,async c=>{const a=await this.findApplication(c,id,true);if(a.student_id!==actor.id)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});this.checkEtag(a,ifMatch);if(['HIRED','REJECTED','WITHDRAWN'].includes(a.stage))throw new ConflictException({code:'INVALID_TRANSITION',message:'This application can no longer be withdrawn'});const old=a.stage;const r=await c.query(`UPDATE public.job_applications SET stage='WITHDRAWN',revision=revision+1,updated_at=now() WHERE id=$1 RETURNING *`,[id]);await c.query(`INSERT INTO public.application_stage_history(application_id,changed_by,from_stage,to_stage,reason_code,message_to_candidate) VALUES($1,$2,$3,'WITHDRAWN',$4,$5)`,[id,actor.id,old,reason,note]);return {data:this.publicApplication(r.rows[0]),etag:this.etag(r.rows[0].revision)};});}
 
-  async listForJob(actor:ApplicationActor,companyId:string,jobId:string,q:Record<string,unknown>){const limit=this.limit(q.limit);return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);const r=await c.query(`SELECT a.*,p.first_name AS "firstName",p.last_name AS "lastName",p.headline,CASE WHEN a.stage IN ('SHORTLISTED','INTERVIEW','OFFERED','HIRED') THEN u.email END AS "contactEmail",CASE WHEN a.stage IN ('SHORTLISTED','INTERVIEW','OFFERED','HIRED') THEN p.phone END AS "contactPhone" FROM public.job_applications a JOIN public.student_profiles p ON p.user_id=a.student_id JOIN public.users u ON u.id=a.student_id WHERE a.company_id=$1 AND a.job_id=$2 AND ($3::text IS NULL OR a.stage=$3) ORDER BY a.applied_at DESC,a.id DESC LIMIT $4`,[companyId,jobId,q.stage?String(q.stage).toUpperCase():null,limit]);return {data:r.rows.map(a=>this.recruiterApplication(a))};},{readOnly:true});}
-  async getForCompany(actor:ApplicationActor,companyId:string,id:string){return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);const a=await this.findApplication(c,id);if(a.company_id!==companyId)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});if(['SHORTLISTED','INTERVIEW','OFFERED','HIRED'].includes(a.stage)){const contact=await c.query(`SELECT u.email,p.phone FROM public.users u JOIN public.student_profiles p ON p.user_id=u.id WHERE u.id=$1`,[a.student_id]);a.contactEmail=contact.rows[0]?.email??null;a.contactPhone=contact.rows[0]?.phone??null;}const h=await c.query(`SELECT from_stage AS "fromStage",to_stage AS "toStage",reason_code AS "reasonCode",message_to_candidate AS "messageToCandidate",created_at AS "createdAt" FROM public.application_stage_history WHERE application_id=$1 ORDER BY created_at,id`,[id]);return {data:{...this.recruiterApplication(a),snapshot:a.student_snapshot,history:h.rows},etag:this.etag(a.revision)};},{readOnly:true});}
+  async listForJob(actor: ApplicationActor, companyId: string, jobId: string, q: Record<string, unknown>) {
+    const limit = this.limit(q.limit);
+    const stages = this.parseStages(q.stage);
+    const qualification = q.qualification === undefined ? null : this.oneOf(q.qualification, 'qualification', ['QUALIFIED', 'NOT_QUALIFIED']);
+    const search = q.query === undefined ? null : this.text(q.query, 'query', 1, 120);
+    const learnerType = q.learnerType === undefined ? null : this.oneOf(q.learnerType, 'learnerType', ['ENROLLED', 'PLACEMENT_SUPPORT']);
+    const batchYear = q.batchYear === undefined ? null : Number(q.batchYear);
+    if (batchYear !== null && (!Number.isInteger(batchYear) || batchYear < 2000 || batchYear > 2200)) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'batchYear must be between 2000 and 2200' });
+    }
+    const requestedSort = String(q.sort ?? 'appliedAt');
+    const sort = requestedSort === 'recent' ? 'appliedAt' : requestedSort;
+    if (!['appliedAt', 'qualification', 'matchScore'].includes(sort)) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'sort must be appliedAt, qualification, or matchScore' });
+    }
+    const cursor = this.parseRecruiterCursor(q.cursor, sort);
+
+    return this.db.withUserContext(actor.id, actor.role, async c => {
+      await this.companyAccess(c, actor, companyId);
+      const r = await c.query(`WITH scored AS (
+        SELECT a.*, p.first_name AS \"firstName\", p.last_name AS \"lastName\", p.headline,
+          p.learner_type AS \"learnerType\", pr.name AS \"programName\", p.batch_year AS \"batchYear\",
+          p.profile_photo_file_id AS \"photoFileId\",
+          CASE WHEN array_position(ARRAY['APPLIED','UNDER_REVIEW','SHORTLISTED','INTERVIEW','OFFERED','HIRED']::text[],a.stage)>=array_position(ARRAY['APPLIED','SHORTLISTED','INTERVIEW','OFFERED']::text[],co.contact_reveal_stage) THEN u.email END AS \"contactEmail\",
+          CASE WHEN array_position(ARRAY['APPLIED','UNDER_REVIEW','SHORTLISTED','INTERVIEW','OFFERED','HIRED']::text[],a.stage)>=array_position(ARRAY['APPLIED','SHORTLISTED','INTERVIEW','OFFERED']::text[],co.contact_reveal_stage) THEN p.phone END AS \"contactPhone\",
+          (CASE WHEN req.total=0 THEN 45 ELSE round(45.0*req.matched/req.total) END
+            + CASE WHEN COALESCE(exp.months,0)>=j.min_experience_months THEN 20 ELSE 0 END
+            + CASE WHEN rs.parsed_data IS NULL OR req.total=0 THEN 0 ELSE round(25.0*(SELECT count(*) FROM public.job_skills js JOIN public.skills s ON s.id=js.skill_id WHERE js.job_id=a.job_id AND rs.parsed_data::text ILIKE '%'||s.name||'%')/req.total) END
+            + CASE WHEN proj.n>0 THEN 10 ELSE 0 END)::int AS match_score,
+          jsonb_build_object(
+            'skills', CASE WHEN req.total=0 THEN 45 ELSE round(45.0*req.matched/req.total) END,
+            'experience', CASE WHEN COALESCE(exp.months,0)>=j.min_experience_months THEN 20 ELSE 0 END,
+            'resume', CASE WHEN rs.parsed_data IS NULL OR req.total=0 THEN 0 ELSE round(25.0*(SELECT count(*) FROM public.job_skills js JOIN public.skills s ON s.id=js.skill_id WHERE js.job_id=a.job_id AND rs.parsed_data::text ILIKE '%'||s.name||'%')/req.total) END,
+            'projects', CASE WHEN proj.n>0 THEN 10 ELSE 0 END
+          ) AS \"matchBreakdown\",
+          COALESCE(exp.months,0)::int AS \"totalExperienceMonths\",
+          CASE WHEN p.profile_photo_file_id IS NULL THEN NULL ELSE '/api/v1/files/'||p.profile_photo_file_id::text||'/download' END AS \"photoUrl\",
+          pr.name AS program_name
+        FROM public.job_applications a
+        JOIN public.student_profiles p ON p.user_id=a.student_id
+        JOIN public.users u ON u.id=a.student_id
+        JOIN public.jobs j ON j.id=a.job_id
+        JOIN public.companies co ON co.id=a.company_id
+        LEFT JOIN public.programs pr ON pr.id=p.program_id
+        CROSS JOIN LATERAL (
+          SELECT count(*)::int AS total, count(*) FILTER (WHERE ss.skill_id IS NOT NULL)::int AS matched
+          FROM public.job_skills js
+          LEFT JOIN public.student_skills ss ON ss.skill_id=js.skill_id AND ss.student_id=a.student_id
+          WHERE js.job_id=a.job_id
+        ) req
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(sum(GREATEST(1,((COALESCE(end_date,CURRENT_DATE)-start_date)/30)::int)),0)::int AS months
+          FROM public.student_experiences
+          WHERE student_id=a.student_id AND employment_type NOT IN ('INTERNSHIP','APPRENTICESHIP')
+        ) exp ON true
+        LEFT JOIN LATERAL (SELECT count(*)::int AS n FROM public.student_projects WHERE student_id=a.student_id) proj ON true
+        LEFT JOIN public.student_resumes rs ON rs.id=a.resume_id
+        WHERE a.company_id=$1 AND a.job_id=$2
+      )
+      SELECT scored.*, match_score AS \"matchScore\"
+      FROM scored
+      WHERE ($3::text[] IS NULL OR stage=ANY($3::text[]))
+        AND ($4::text IS NULL OR qualification=$4)
+        AND ($5::text IS NULL OR concat_ws(' ', \"firstName\", \"lastName\", program_name) ILIKE '%'||$5||'%')
+        AND ($6::text IS NULL OR \"learnerType\"=$6)
+        AND ($7::int IS NULL OR \"batchYear\"=$7)
+        AND (
+          $9::timestamptz IS NULL
+          OR ($8='appliedAt' AND (applied_at,id)<($9::timestamptz,$10::uuid))
+          OR ($8='qualification' AND (
+            (CASE WHEN qualification='QUALIFIED' THEN 0 ELSE 1 END)>$11::int
+            OR ((CASE WHEN qualification='QUALIFIED' THEN 0 ELSE 1 END)=$11::int AND (applied_at,id)<($9::timestamptz,$10::uuid))
+          ))
+          OR ($8='matchScore' AND (match_score<$12::int OR (match_score=$12::int AND (applied_at,id)<($9::timestamptz,$10::uuid))))
+        )
+      ORDER BY
+        CASE WHEN $8='qualification' THEN CASE WHEN qualification='QUALIFIED' THEN 0 ELSE 1 END END ASC NULLS LAST,
+        CASE WHEN $8='matchScore' THEN match_score END DESC NULLS LAST,
+        applied_at DESC,id DESC
+      LIMIT $13`, [companyId, jobId, stages, qualification, search, learnerType, batchYear, sort,
+        cursor?.appliedAt ?? null, cursor?.id ?? null, cursor?.qualificationRank ?? null, cursor?.matchScore ?? null, limit + 1]);
+      const hasMore = r.rows.length > limit;
+      const rows = r.rows.slice(0, limit);
+      const last = rows.at(-1);
+      const nextCursor = hasMore && last ? this.encodeRecruiterCursor({
+        sort,
+        appliedAt: new Date(last.applied_at).toISOString(),
+        id: last.id,
+        qualificationRank: last.qualification === 'QUALIFIED' ? 0 : 1,
+        matchScore: Number(last.matchScore),
+      }) : null;
+      return { data: rows.map(a => this.recruiterApplication(a)), meta: { limit, nextCursor } };
+    }, { readOnly: true });
+  }
+
+  async getForCompany(actor:ApplicationActor,companyId:string,id:string){return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);const a=await this.findApplication(c,id);if(a.company_id!==companyId)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});const company=await c.query('SELECT contact_reveal_stage FROM public.companies WHERE id=$1',[companyId]);const stages=['APPLIED','UNDER_REVIEW','SHORTLISTED','INTERVIEW','OFFERED','HIRED'];if(stages.indexOf(a.stage)>=stages.indexOf(company.rows[0]?.contact_reveal_stage??'SHORTLISTED')){const contact=await c.query(`SELECT u.email,p.phone FROM public.users u JOIN public.student_profiles p ON p.user_id=u.id WHERE u.id=$1`,[a.student_id]);a.contactEmail=contact.rows[0]?.email??null;a.contactPhone=contact.rows[0]?.phone??null;}const profile=await c.query(`SELECT p.first_name AS "firstName",p.last_name AS "lastName",p.headline,p.learner_type AS "learnerType",pr.name AS "programName",p.batch_year AS "batchYear",COALESCE(exp.months,0)::int AS "totalExperienceMonths",CASE WHEN p.profile_photo_file_id IS NULL THEN NULL ELSE '/api/v1/files/'||p.profile_photo_file_id::text||'/download' END AS "photoUrl" FROM public.student_profiles p LEFT JOIN public.programs pr ON pr.id=p.program_id LEFT JOIN LATERAL (SELECT COALESCE(sum(GREATEST(1,((COALESCE(end_date,CURRENT_DATE)-start_date)/30)::int)),0)::int AS months FROM public.student_experiences WHERE student_id=p.user_id AND employment_type NOT IN ('INTERNSHIP','APPRENTICESHIP')) exp ON true WHERE p.user_id=$1`,[a.student_id]);Object.assign(a,profile.rows[0]??{});const h=await c.query(`SELECT from_stage AS "fromStage",to_stage AS "toStage",reason_code AS "reasonCode",message_to_candidate AS "messageToCandidate",created_at AS "createdAt" FROM public.application_stage_history WHERE application_id=$1 ORDER BY created_at,id`,[id]);return {data:{...this.recruiterApplication(a),snapshot:a.student_snapshot,history:h.rows},etag:this.etag(a.revision)};},{readOnly:true});}
   async transition(actor:ApplicationActor,companyId:string,id:string,ifMatch:string|undefined,body:unknown){if(!ifMatch)throw new HttpException({code:'IF_MATCH_REQUIRED',message:'If-Match header is required'},428);const x=this.obj(body);this.only(x,['stage','reasonCode','messageToCandidate']);const next=this.oneOf(x.stage,'stage',[...STAGES,'REJECTED']);const reason=x.reasonCode===undefined?null:this.oneOf(x.reasonCode,'reasonCode',REASONS);if(next==='REJECTED'&&!reason)throw new UnprocessableEntityException({code:'REJECTION_REASON_REQUIRED',message:'reasonCode is required when rejecting'});const message=x.messageToCandidate===undefined?null:this.text(x.messageToCandidate,'messageToCandidate',0,2000);return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);const a=await this.findApplication(c,id,true);if(a.company_id!==companyId)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});this.checkEtag(a,ifMatch);if(['HIRED','REJECTED','WITHDRAWN'].includes(a.stage))throw new ConflictException({code:'INVALID_TRANSITION',message:'Application is already in a terminal stage'});if(next!=='REJECTED'&&STAGES.indexOf(next as any)<=STAGES.indexOf(a.stage as any))throw new ConflictException({code:'INVALID_TRANSITION',message:'Recruiter stages may only move forward'});const updated=await c.query(`UPDATE public.job_applications SET stage=$2,revision=revision+1,updated_at=now() WHERE id=$1 RETURNING *`,[id,next]);await c.query(`INSERT INTO public.application_stage_history(application_id,changed_by,from_stage,to_stage,reason_code,message_to_candidate) VALUES($1,$2,$3,$4,$5,$6)`,[id,actor.id,a.stage,next,reason,message]);return {data:this.recruiterApplication(updated.rows[0]),etag:this.etag(updated.rows[0].revision)};});}
 
   listNotes(actor:ApplicationActor,companyId:string,id:string){return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);await this.assertCompanyApplication(c,companyId,id);const r=await c.query(`SELECT id,author_id AS "authorId",body,created_at AS "createdAt" FROM public.application_notes WHERE application_id=$1 ORDER BY created_at,id`,[id]);return {data:r.rows};},{readOnly:true});}
@@ -69,7 +169,7 @@ export class ApplicationsService {
   private async companyAccess(c:any,a:ApplicationActor,companyId:string){const r=await c.query(`SELECT 1 FROM public.company_memberships m JOIN public.companies co ON co.id=m.company_id WHERE m.company_id=$1 AND m.user_id=$2 AND m.status='ACTIVE' AND co.status='ACTIVE'`,[companyId,a.id]);if(!r.rowCount)throw new ForbiddenException({code:'COMPANY_MEMBERSHIP_REQUIRED',message:'Active company membership is required'});}
   private async assertCompanyApplication(c:any,companyId:string,id:string){const r=await c.query(`SELECT 1 FROM public.job_applications WHERE id=$1 AND company_id=$2`,[id,companyId]);if(!r.rowCount)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});}
   private publicApplication(a:any){const {id,job_id:jobId,student_id:studentId,company_id:companyId,resume_id:resumeId,cover_letter:coverLetter,qualification,qualification_reasons:qualificationReasons,stage,revision,applied_at:appliedAt,updated_at:updatedAt,jobTitle,companyName}=a;return {id,jobId,studentId,companyId,resumeId,coverLetter,qualification,qualificationReasons,stage,revision:Number(revision),appliedAt,updatedAt,...(jobTitle?{jobTitle}:{}),...(companyName?{companyName}:{})};}
-  private recruiterApplication(a:any){const {student_id:studentId,firstName,lastName,headline,stage,qualification,qualification_reasons:qualificationReasons,...rest}=a;const result:any={...this.publicApplication({...a,student_id:studentId}),candidate:{id:studentId,name:[firstName,lastName].filter(Boolean).join(' '),headline},qualification,stage};if(['SHORTLISTED','INTERVIEW','OFFERED','HIRED'].includes(stage))result.contact={email:a.contactEmail??null,phone:a.contactPhone??null};return result;}
+  private recruiterApplication(a:any){const {student_id:studentId,firstName,lastName,headline,stage,qualification,...rest}=a;const result:any={...this.publicApplication({...a,student_id:studentId}),student:{id:studentId,name:[firstName,lastName].filter(Boolean).join(' '),headline:headline??null,learnerType:a.learnerType??null,program:a.programName??null,batchYear:a.batchYear===null||a.batchYear===undefined?null:Number(a.batchYear),totalExperienceMonths:Number(a.totalExperienceMonths??0),photoUrl:a.photoUrl??null},qualification,stage};if(a.matchScore!==undefined)result.matchScore=Number(a.matchScore);if(a.matchBreakdown!==undefined)result.matchBreakdown=a.matchBreakdown;if(['SHORTLISTED','INTERVIEW','OFFERED','HIRED'].includes(stage))result.contact={email:a.contactEmail??null,phone:a.contactPhone??null};return result;}
   private checkEtag(a:any,tag:string){if(this.etag(a.revision)!==tag)throw new PreconditionFailedException({code:'ETAG_MISMATCH',message:'Application changed; fetch the latest version and retry'});}
   private etag(revision:unknown){return `"application-${revision}"`;}
   private requireKey(k:string|undefined){if(!k||k.length<8||k.length>128)throw new BadRequestException({code:'IDEMPOTENCY_KEY_REQUIRED',message:'Idempotency-Key must be 8 to 128 characters'});}
@@ -80,4 +180,7 @@ export class ApplicationsService {
   private uuid(v:unknown,k:string){const s=this.text(v,k,36,36);if(!this.isUuid(s))throw new UnprocessableEntityException(`${k} must be a UUID`);return s}
   private isUuid(s:string){return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s)}
   private limit(v:unknown){const n=v===undefined?20:Number(v);if(!Number.isInteger(n)||n<1||n>100)throw new BadRequestException('limit must be from 1 to 100');return n}
+  private parseStages(value:unknown):string[]|null{if(value===undefined)return null;const raw=Array.isArray(value)?value:[value];const values=raw.flatMap(item=>String(item).split(',')).map(item=>item.trim().toUpperCase()).filter(Boolean);if(!values.length||values.some(item=>!['APPLIED','UNDER_REVIEW','SHORTLISTED','INTERVIEW','OFFERED','HIRED','REJECTED','WITHDRAWN'].includes(item)))throw new BadRequestException({code:'VALIDATION_ERROR',message:'stage contains an invalid application stage'});return [...new Set(values)];}
+  private encodeRecruiterCursor(value:{sort:string;appliedAt:string;id:string;qualificationRank:number;matchScore:number}){const payload=Buffer.from(JSON.stringify(value)).toString('base64url');const signature=createHmac('sha256',process.env.JWT_SECRET??'').update(payload).digest('base64url');return `${payload}.${signature}`;}
+  private parseRecruiterCursor(value:unknown,sort:string){if(value===undefined)return null;try{if(typeof value!=='string'||value.length>2048)throw new Error('shape');const [payload,signature,...extra]=value.split('.');if(!payload||!signature||extra.length)throw new Error('shape');const expected=createHmac('sha256',process.env.JWT_SECRET??'').update(payload).digest('base64url');if(signature.length!==expected.length||!timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))throw new Error('signature');const data=JSON.parse(Buffer.from(payload,'base64url').toString());if(data.sort!==sort||!this.isUuid(data.id)||!Number.isFinite(Date.parse(data.appliedAt))||![0,1].includes(data.qualificationRank)||!Number.isInteger(data.matchScore))throw new Error('payload');return data as {sort:string;appliedAt:string;id:string;qualificationRank:number;matchScore:number};}catch{throw new BadRequestException({code:'INVALID_CURSOR',message:'cursor is invalid'});}}
 }

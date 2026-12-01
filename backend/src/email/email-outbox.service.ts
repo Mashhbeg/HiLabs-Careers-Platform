@@ -18,6 +18,9 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EmailOutboxService.name);
   private timer?: NodeJS.Timeout;
   private processing = false;
+  private stopping = false;
+  private pollIntervalMs = 5000;
+  private pollFailures = 0;
 
   constructor(
     private readonly database: DatabaseService,
@@ -25,14 +28,13 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    const pollMs = this.positiveInteger(process.env.EMAIL_OUTBOX_POLL_MS, 5000, 60000);
-    this.timer = setInterval(() => void this.drain(), pollMs);
-    this.timer.unref();
+    this.pollIntervalMs = this.positiveInteger(process.env.EMAIL_OUTBOX_POLL_MS, 5000, 60000);
     void this.drain();
   }
 
   onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
+    this.stopping = true;
+    if (this.timer) clearTimeout(this.timer);
   }
 
   async enqueue(message: EmailMessage): Promise<string> {
@@ -46,16 +48,31 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async drain(): Promise<void> {
-    if (this.processing) return;
+    if (this.processing || this.stopping) return;
     this.processing = true;
+    let nextDelay = this.pollIntervalMs;
     try {
       await this.failExpiredExhaustedJobs();
       const claimed = await this.claimBatch();
       for (const item of claimed) await this.deliver(item);
+      if (this.pollFailures > 0) this.logger.log('Email outbox polling recovered');
+      this.pollFailures = 0;
     } catch (error) {
-      this.logger.error(`Outbox poll failed (${this.errorCode(error)})`);
+      this.pollFailures += 1;
+      const exponentialDelay = Math.min(
+        this.pollIntervalMs * 2 ** Math.min(this.pollFailures, 5),
+        60_000,
+      );
+      nextDelay = Math.round(exponentialDelay * (0.8 + Math.random() * 0.4));
+      this.logger.error(
+        `Outbox poll failed (${this.errorCode(error)}); retrying in ${Math.ceil(nextDelay / 1000)}s`,
+      );
     } finally {
       this.processing = false;
+      if (!this.stopping) {
+        this.timer = setTimeout(() => void this.drain(), nextDelay);
+        this.timer.unref();
+      }
     }
   }
 
@@ -164,14 +181,14 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   private errorCode(error: unknown): string {
-    if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number') {
-      return `HTTP_${error.status}`;
+    let current: unknown = error;
+    for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth += 1) {
+      if ('status' in current && typeof current.status === 'number') return `HTTP_${current.status}`;
+      if ('code' in current && typeof current.code === 'string'
+        && /^[A-Z][A-Z0-9_]{1,47}$/.test(current.code)) return current.code;
+      if (current instanceof Error && /^[A-Z0-9_]{1,48}$/.test(current.message)) return current.message;
+      current = 'cause' in current ? current.cause : undefined;
     }
-    if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-      && /^[A-Z][A-Z0-9_]{1,47}$/.test(error.code)) {
-      return error.code;
-    }
-    if (error instanceof Error && /^[A-Z0-9_]{1,48}$/.test(error.message)) return error.message;
     return 'DELIVERY_FAILED';
   }
 

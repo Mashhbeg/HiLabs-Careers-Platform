@@ -4,6 +4,11 @@ import { Pool, type PoolConfig } from 'pg';
 export function createDatabasePool(config: PoolConfig, name: string): Pool {
   const pool = new Pool({
     ...config,
+    // Recycle pooled sockets periodically so long-lived backend processes do
+    // not keep reusing connections that an upstream proxy may have closed.
+    idleTimeoutMillis: 30_000,
+    maxLifetimeSeconds: 300,
+    connectionTimeoutMillis: 10_000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
   });

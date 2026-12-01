@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/educations"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('missing bearer token returns 401', () => pm.response.to.have.status(401));
+      pm.environment.unset('accessToken');
+    language: text/javascript
+order: 9000

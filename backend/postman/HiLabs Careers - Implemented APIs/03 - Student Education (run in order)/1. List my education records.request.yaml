@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/students/me/educations?limit=20"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('education list returns 200', () => pm.response.to.have.status(200));
+      pm.test('education list returns data and pagination metadata', () => { const body = pm.response.json(); pm.expect(body.data).to.be.an('array'); pm.expect(body.meta.nextCursor === null || typeof body.meta.nextCursor === 'string').to.eql(true); });
+    language: text/javascript
+order: 1000

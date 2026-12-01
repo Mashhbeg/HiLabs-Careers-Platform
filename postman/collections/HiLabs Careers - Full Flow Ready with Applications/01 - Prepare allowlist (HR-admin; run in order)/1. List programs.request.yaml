@@ -11,5 +11,7 @@ scripts:
       const p = pm.response.json().data.find(x => x.code === 'POSTMAN-TEST');
       if (p?.id) pm.environment.set('programId', p.id);
       pm.test('POSTMAN-TEST program ID is saved', () => pm.expect(pm.environment.get('programId')).to.be.a('string').and.not.empty);
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
     language: text/javascript
 order: 2000

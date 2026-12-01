@@ -11,5 +11,8 @@ scripts:
     code: |-
       pm.test('resume list returns 200', () => pm.response.to.have.status(200));
       const found=pm.response.code===200 && pm.response.json().data.some((r)=>r.id===pm.environment.get('resumeId')); pm.environment.set('resumeListed',String(found)); pm.test('created resume appears in list',()=>pm.expect(found).to.eql(true));
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 6000

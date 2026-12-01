@@ -10,5 +10,8 @@ scripts:
     code: |-
       pm.test('Company profile returns 200',()=>pm.response.to.have.status(200));
       const d=pm.response.json().data; pm.test('Company profile identifies Company Admin and domain',()=>{pm.expect(d.myRole).to.eql('COMPANY_ADMIN');pm.expect(d.domains.length).to.be.greaterThan(0);}); pm.environment.set('companyDomainId',d.domains[0].domainId||'');
+      pm.test('API response is not a server error', () => pm.expect(pm.response.code).to.be.below(500));
+      pm.test('API response completes within 30 seconds', () => pm.expect(pm.response.responseTime).to.be.below(30000));
+      pm.test('non-empty API response includes Content-Type', () => { if (pm.response.text().length > 0) pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string').and.not.empty; });
     language: text/javascript
 order: 7000

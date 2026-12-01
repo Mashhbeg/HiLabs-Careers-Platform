@@ -30,6 +30,17 @@ const MAX_PAGE_SIZE = 100;
 export class ResumeService {
   constructor(private readonly database: DatabaseService) {}
 
+  async getParsedResume(studentId: string, resumeId: string) {
+    if (!this.isUuid(resumeId)) throw new NotFoundException('Resume not found');
+    return this.database.withUserContext(studentId, 'STUDENT', async client => {
+      const r = await client.query(`SELECT r.id AS "resumeId",r.parse_status AS "parseStatus",r.parsed_data AS "parsedData",r.parsed_at AS "parsedAt",f.filename
+        FROM public.student_resumes r JOIN public.files f ON f.id=r.file_id
+        WHERE r.id=$1 AND r.student_id=$2 AND f.owner_user_id=$2 AND f.purpose='RESUME'`, [resumeId,studentId]);
+      if (!r.rowCount) throw new NotFoundException('Resume not found');
+      return { data:r.rows[0] };
+    }, {readOnly:true});
+  }
+
   async getResumes(studentId: string, limitInput?: string, cursorInput?: string) {
     try {
       const limit = this.parseLimit(limitInput);

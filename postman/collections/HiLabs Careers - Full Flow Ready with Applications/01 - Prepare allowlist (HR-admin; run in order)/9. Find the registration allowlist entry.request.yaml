@@ -1,9 +1,9 @@
 $kind: http-request
-url: "{{baseUrl}}/api/v1/admin/allowlist?status=AVAILABLE&query={{onboardingEmail}}"
+url: "{{baseUrl}}/api/v1/admin/allowlist?status=AVAILABLE&query={{onboardingEmailEncoded}}"
 method: GET
 queryParams:
   status: AVAILABLE
-  query: "{{onboardingEmail}}"
+  query: "{{onboardingEmailEncoded}}"
 auth:
   type: bearer
   credentials:
