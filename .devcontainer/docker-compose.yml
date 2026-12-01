@@ -1,0 +1,22 @@
+services:
+  workspace:
+    image: mcr.microsoft.com/devcontainers/typescript-node:1-24-bookworm
+    volumes:
+      - ..:/workspaces/HiLabs-Careers-Platform:cached
+    command: sleep infinity
+    depends_on:
+      clamav:
+        condition: service_healthy
+    environment:
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+      FILE_SCAN_PROVIDER: clamav
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav-database:/var/lib/clamav
+
+volumes:
+  clamav-database:

@@ -1,0 +1,15 @@
+{
+  "name": "HiLabs Careers API with ClamAV",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "workspace",
+  "workspaceFolder": "/workspaces/HiLabs-Careers-Platform",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "HiLabs Careers API",
+      "onAutoForward": "notify"
+    }
+  },
+  "postCreateCommand": "cd backend && npm ci",
+  "remoteUser": "vscode"
+}
