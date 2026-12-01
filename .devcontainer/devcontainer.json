@@ -1,5 +1,5 @@
 {
-  "name": "HiLabs Careers API with ClamAV",
+  "name": "HiLabs Careers Backend",
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "workspaceFolder": "/workspaces/HiLabs-Careers-Platform",
@@ -11,5 +11,5 @@
     }
   },
   "postCreateCommand": "cd backend && npm ci",
-  "remoteUser": "vscode"
+  "remoteUser": "node"
 }
