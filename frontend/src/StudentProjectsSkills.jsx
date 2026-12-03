@@ -190,6 +190,7 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
       setSelectedSkills(recordList(result.skills))
       setSkillsEtag(result.etag || skillsEtag)
       setSkillsDirty(false)
+      setSkillQuery('')
       await refreshCompletion()
       setNotice('Skills saved.')
     } catch (requestError) {
