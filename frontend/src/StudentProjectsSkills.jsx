@@ -18,11 +18,11 @@ const emptyCertification = {
   name: '', issuingOrganization: '', issueDate: '', expirationDate: '', credentialId: '', credentialUrl: '',
 }
 
-function RecordField({ id, label, value, onChange, required = false, type = 'text', placeholder }) {
+function RecordField({ id, name = id, label, value, onChange, required = false, type = 'text', placeholder }) {
   return (
     <label className="field" htmlFor={id}>
       <span className="field-label">{label}{required && <b aria-hidden="true"> *</b>}</span>
-      <input id={id} name={id} type={type} value={value} onChange={onChange} required={required} placeholder={placeholder} />
+      <input id={id} name={name} type={type} value={value} onChange={onChange} required={required} placeholder={placeholder} />
     </label>
   )
 }
@@ -94,7 +94,7 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
 
   const availableSkills = useMemo(() => {
     const query = skillQuery.trim().toLowerCase()
-    return catalog.filter((skill) => !query || skill.name.toLowerCase().includes(query))
+    return query ? catalog.filter((skill) => skill.name.toLowerCase().includes(query)).slice(0, 20) : []
   }, [catalog, skillQuery])
 
   const refreshCompletion = async () => {
@@ -293,8 +293,8 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
         {showProjectForm && <form className="record-form" onSubmit={saveProject}>
           <h3>{editingProjectId ? 'Edit project' : projects.length === 0 ? 'Add your first project' : 'Add a project'}</h3>
           <div className="field-grid">
-            <RecordField id="project-title" label="Project title" value={projectForm.title} onChange={updateProjectField} required placeholder="e.g. Inventory API" />
-            <RecordField id="project-url" label="Project link · optional" value={projectForm.projectUrl} onChange={updateProjectField} placeholder="https://github.com/you/project" />
+            <RecordField id="project-title" name="title" label="Project title" value={projectForm.title} onChange={updateProjectField} required placeholder="e.g. Inventory API" />
+            <RecordField id="project-url" name="projectUrl" label="Project link · optional" value={projectForm.projectUrl} onChange={updateProjectField} placeholder="https://github.com/you/project" />
           </div>
           <label className="field" htmlFor="project-description">
             <span className="field-label">Description</span>
@@ -326,7 +326,9 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
             const selected = selectedSkills.some((item) => (item.skillId || item.id) === id)
             return <button className={`skill-chip ${selected ? 'selected' : ''}`} key={id} type="button" aria-pressed={selected} onClick={() => toggleSkill(skill)}>{selected ? '✓ ' : '+ '}{skill.name}</button>
           })}
-          {availableSkills.length === 0 && <span className="field-help">No matching skills found.</span>}
+          {!skillQuery.trim() && <span className="field-help">Search the catalog to add a skill.</span>}
+          {skillQuery.trim() && availableSkills.length === 0 && <span className="field-help">No matching skills found.</span>}
+          {skillQuery.trim() && availableSkills.length === 20 && <span className="field-help">Showing the first 20 matches. Add more letters to narrow your search.</span>}
         </div>
         <div className="record-form-actions skill-save-actions">
           <button className="button button-primary" type="button" onClick={saveSkills} disabled={!skillsDirty || busy === 'skills'}>{busy === 'skills' ? 'Saving…' : 'Save skills'}</button>
@@ -357,12 +359,12 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
         {showCertificationForm && <form className="record-form" onSubmit={saveCertification}>
           <h3>{editingCertificationId ? 'Edit certification' : 'Add certification'}</h3>
           <div className="field-grid">
-            <RecordField id="certification-name" label="Certification name" value={certificationForm.name} onChange={updateCertificationField} required />
-            <RecordField id="certification-issuer" label="Issuing organization" value={certificationForm.issuingOrganization} onChange={updateCertificationField} required />
-            <RecordField id="certification-issue-date" label="Issue date" value={certificationForm.issueDate} onChange={updateCertificationField} required type="date" />
-            <RecordField id="certification-expiration-date" label="Expiration date · optional" value={certificationForm.expirationDate} onChange={updateCertificationField} type="date" />
-            <RecordField id="certification-credential-id" label="Credential ID · optional" value={certificationForm.credentialId} onChange={updateCertificationField} />
-            <RecordField id="certification-credential-url" label="Credential URL · optional" value={certificationForm.credentialUrl} onChange={updateCertificationField} type="url" />
+            <RecordField id="certification-name" name="name" label="Certification name" value={certificationForm.name} onChange={updateCertificationField} required />
+            <RecordField id="certification-issuer" name="issuingOrganization" label="Issuing organization" value={certificationForm.issuingOrganization} onChange={updateCertificationField} required />
+            <RecordField id="certification-issue-date" name="issueDate" label="Issue date" value={certificationForm.issueDate} onChange={updateCertificationField} required type="date" />
+            <RecordField id="certification-expiration-date" name="expirationDate" label="Expiration date · optional" value={certificationForm.expirationDate} onChange={updateCertificationField} type="date" />
+            <RecordField id="certification-credential-id" name="credentialId" label="Credential ID · optional" value={certificationForm.credentialId} onChange={updateCertificationField} />
+            <RecordField id="certification-credential-url" name="credentialUrl" label="Credential URL · optional" value={certificationForm.credentialUrl} onChange={updateCertificationField} type="url" />
           </div>
           <div className="record-form-actions">
             <button className="button button-primary" type="submit" disabled={busy === 'certification'}>{busy === 'certification' ? 'Saving…' : 'Save certification'}</button>
