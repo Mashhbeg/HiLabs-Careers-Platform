@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import StudentEducationExperience from './StudentEducationExperience.jsx'
 import {
   getStudentFileDownloadUrl,
   getStudentFileStatus,
@@ -236,6 +237,7 @@ function StaffAccessPanel({ accessToken, user, onSignOut }) {
 
 function App() {
   const [form, setForm] = useState(emptyProfile)
+  const [profileSection, setProfileSection] = useState('personal')
   const [etag, setEtag] = useState(null)
   const [completion, setCompletion] = useState(null)
   const [student, setStudent] = useState(null)
@@ -622,16 +624,28 @@ function App() {
           <div className="page-kicker">STUDENT WORKSPACE <span>/</span> {new Date().getFullYear()}</div>
           <div className="page-heading">
             <div>
-              <h1>My profile</h1>
-              <p>Tell your story. Give employers a clear view of what you can do.</p>
+              <h1>{profileSection === 'education' ? 'Education & experience' : 'My profile'}</h1>
+              <p>{profileSection === 'education' ? 'Add your learning and work history in one place.' : 'Tell your story. Give employers a clear view of what you can do.'}</p>
             </div>
               <div className="welcome-chip"><span className="welcome-dot" /> {accessToken ? `Hi, ${form.firstName || 'there'}` : 'Profile draft'}</div>
           </div>
+
+          <nav className="profile-tabs" aria-label="Profile sections">
+            <button type="button" className={profileSection === 'personal' ? 'active' : ''} aria-current={profileSection === 'personal' ? 'page' : undefined} onClick={() => setProfileSection('personal')}>Personal</button>
+            <button type="button" className={profileSection === 'education' ? 'active' : ''} aria-current={profileSection === 'education' ? 'page' : undefined} onClick={() => setProfileSection('education')}>Education &amp; experience</button>
+          </nav>
 
           {loading && <div className="inline-state" role="status">Loading your profile…</div>}
           {error && <div className="inline-state state-error" role="alert">{error}</div>}
           {notice && <div className="inline-state state-success" role="status">{notice}</div>}
 
+          {profileSection === 'education' ? <StudentEducationExperience
+            accessToken={accessToken}
+            onRecordsChanged={async () => {
+              const latest = await getStudentProfileCompletion(accessToken)
+              setCompletion(latest || {})
+            }}
+          /> : <>
           <section className="completion-banner" aria-label={`Profile ${percentage}% complete`}>
             <div className="completion-copy">
               <span className="banner-kicker">{accessToken ? 'YOUR PLACEMENT JOURNEY' : 'PROFILE DETAILS'}</span>
@@ -707,6 +721,7 @@ function App() {
               </div>
             </section>
           </form>
+          </>}
         </main>
 
         <nav className="mobile-nav" aria-label="Student navigation">

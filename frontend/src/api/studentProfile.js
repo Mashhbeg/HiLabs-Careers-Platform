@@ -177,6 +177,52 @@ export async function getStudentProfileCompletion(accessToken) {
   return payload?.data;
 }
 
+export async function getStudentEducations(accessToken) {
+  const { payload } = await request('/students/me/educations', { accessToken });
+  return payload?.data?.data || [];
+}
+
+export async function createStudentEducation(accessToken, education) {
+  const { payload } = await request('/students/me/educations', {
+    accessToken,
+    method: 'POST',
+    body: JSON.stringify(education),
+  });
+  return payload?.data?.data;
+}
+
+export async function updateStudentEducation(accessToken, educationId, education) {
+  const { payload } = await request(`/students/me/educations/${encodeURIComponent(educationId)}`, {
+    accessToken,
+    method: 'PATCH',
+    body: JSON.stringify(education),
+  });
+  return payload?.data?.data;
+}
+
+export async function getStudentExperiences(accessToken) {
+  const { payload } = await request('/students/me/experiences', { accessToken });
+  return payload?.data?.data || [];
+}
+
+export async function createStudentExperience(accessToken, experience) {
+  const { payload } = await request('/students/me/experiences', {
+    accessToken,
+    method: 'POST',
+    body: JSON.stringify(experience),
+  });
+  return payload?.data?.data;
+}
+
+export async function updateStudentExperience(accessToken, experienceId, experience) {
+  const { payload } = await request(`/students/me/experiences/${encodeURIComponent(experienceId)}`, {
+    accessToken,
+    method: 'PATCH',
+    body: JSON.stringify(experience),
+  });
+  return payload?.data?.data;
+}
+
 export async function updateStudentProfile(accessToken, etag, changes) {
   if (!etag) {
     throw new Error('Read the latest profile before saving changes.');

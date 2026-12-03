@@ -97,6 +97,35 @@
 
 .profile-form { display: grid; gap: 13px; }
 .profile-card { padding: 17px 19px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; box-shadow: 0 1px 2px rgb(21 46 77 / 3%); }
+.profile-tabs { margin: 0 0 16px; display: flex; gap: 20px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.profile-tabs button { min-height: 44px; padding: 0 4px; flex: 0 0 auto; color: #68798d; background: transparent; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.profile-tabs button.active { color: var(--blue); border-bottom-color: var(--blue); }
+.profile-tabs button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.records-page { display: grid; gap: 16px; }
+.record-section { padding: 22px 24px; border-radius: 12px; }
+.record-section .card-heading { align-items: center; margin-bottom: 16px; }
+.record-section .card-heading h2 { font-size: 18px; }
+.record-section .card-heading p { font-size: 12px; line-height: 1.5; }
+.record-section .button { min-height: 44px; padding-inline: 16px; border-radius: 8px; font-size: 12px; }
+.records-empty { min-height: 88px; padding: 18px; display: flex; flex-direction: column; justify-content: center; gap: 5px; color: #5f7185; background: #f7f9fc; border: 1px dashed #d4deea; border-radius: 8px; font-size: 12px; }
+.records-empty strong { color: var(--navy); font-size: 13px; }
+.record-list { display: grid; gap: 10px; }
+.record-item { padding: 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.record-item-copy { min-width: 0; }
+.record-item-copy h3 { margin: 0; color: var(--navy); font-size: 15px; line-height: 1.4; }
+.record-item-copy p { margin: 4px 0; color: #4f657d; font-size: 13px; line-height: 1.5; }
+.record-item-copy > span { color: #75859a; font-size: 12px; }
+.record-item-copy .record-description { margin-top: 10px; color: #5f7185; white-space: pre-wrap; }
+.record-form { margin-top: 16px; padding-top: 18px; display: grid; gap: 16px; border-top: 1px solid var(--line); }
+.record-form .field-grid { gap: 16px; }
+.record-form .field-label { font-size: 12px; }
+.record-form .field input, .record-form .field select { min-height: 44px; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
+.record-form .field textarea { min-height: 96px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+.record-form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.record-form-actions .button { min-height: 44px; border-radius: 8px; font-size: 12px; }
+.current-role-check { min-height: 44px; display: inline-flex; align-items: center; gap: 10px; color: #52677f; font-size: 13px; cursor: pointer; }
+.current-role-check input { width: 18px; height: 18px; accent-color: var(--blue); }
+.record-description-field { max-width: 760px; }
 .card-heading { margin-bottom: 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .card-heading h2 { margin: 0; color: #21344c; font-size: 13px; line-height: 1.3; font-weight: 750; }
 .card-heading p { margin: 4px 0 0; color: #8492a4; font-size: 9px; }
@@ -186,6 +215,21 @@
   .page-heading { margin: 9px 0 15px; align-items: flex-start; }
   .page-heading h1 { font-size: 22px; }
   .page-heading p { max-width: 245px; font-size: 10px; line-height: 1.45; }
+  .profile-tabs { gap: 16px; margin-bottom: 12px; }
+  .profile-tabs button { font-size: 11px; }
+  .record-section { padding: 16px 14px; }
+  .record-section .card-heading { align-items: flex-start; }
+  .record-section .card-heading h2 { font-size: 15px; }
+  .record-section .card-heading p { max-width: 230px; font-size: 10px; }
+  .record-section .button { min-height: 44px; padding-inline: 11px; font-size: 10px; }
+  .record-item { padding: 12px; }
+  .record-item-copy h3 { font-size: 13px; }
+  .record-item-copy p { font-size: 11px; }
+  .record-item-copy > span { font-size: 10px; }
+  .record-form .field-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .record-form .field-label { font-size: 11px; }
+  .record-form .field input, .record-form .field select { font-size: 13px; }
+  .record-form .field textarea { font-size: 13px; }
   .completion-banner { padding: 14px 13px; display: block; }
   .completion-banner h2 { font-size: 15px; }
   .completion-banner p { max-width: 300px; font-size: 9px; line-height: 1.45; }
