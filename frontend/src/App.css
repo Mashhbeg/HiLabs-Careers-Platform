@@ -192,7 +192,7 @@
 .toggle.on span { transform: translateX(13px); }
 .form-footer { margin-top: 13px; display: flex; align-items: center; gap: 10px; }
 .button-primary { min-width: 83px; color: #fff; background: #087bdb; border: 1px solid #087bdb; }
-.button-primary:disabled { opacity: .6; cursor: wait; }
+.button-primary:disabled { opacity: .6; cursor: not-allowed; }
 .save-hint { color: #7b8a9c; font-size: 9px; }
 
 .inline-state { margin: 0 0 12px; padding: 9px 11px; color: #52677f; background: #eef5fc; border: 1px solid #dce9f5; border-radius: 4px; font-size: 10px; }
