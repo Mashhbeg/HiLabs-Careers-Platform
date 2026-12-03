@@ -179,7 +179,9 @@ export async function getStudentProfileCompletion(accessToken) {
 
 export async function getStudentEducations(accessToken) {
   const { payload } = await request('/students/me/educations', { accessToken });
-  return payload?.data?.data || [];
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
+  return [];
 }
 
 export async function createStudentEducation(accessToken, education) {
@@ -188,7 +190,7 @@ export async function createStudentEducation(accessToken, education) {
     method: 'POST',
     body: JSON.stringify(education),
   });
-  return payload?.data?.data;
+  return payload?.data?.data || payload?.data;
 }
 
 export async function updateStudentEducation(accessToken, educationId, education) {
@@ -197,12 +199,14 @@ export async function updateStudentEducation(accessToken, educationId, education
     method: 'PATCH',
     body: JSON.stringify(education),
   });
-  return payload?.data?.data;
+  return payload?.data?.data || payload?.data;
 }
 
 export async function getStudentExperiences(accessToken) {
   const { payload } = await request('/students/me/experiences', { accessToken });
-  return payload?.data?.data || [];
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
+  return [];
 }
 
 export async function createStudentExperience(accessToken, experience) {
@@ -211,7 +215,7 @@ export async function createStudentExperience(accessToken, experience) {
     method: 'POST',
     body: JSON.stringify(experience),
   });
-  return payload?.data?.data;
+  return payload?.data?.data || payload?.data;
 }
 
 export async function updateStudentExperience(accessToken, experienceId, experience) {
@@ -220,7 +224,7 @@ export async function updateStudentExperience(accessToken, experienceId, experie
     method: 'PATCH',
     body: JSON.stringify(experience),
   });
-  return payload?.data?.data;
+  return payload?.data?.data || payload?.data;
 }
 
 export async function updateStudentProfile(accessToken, etag, changes) {
