@@ -127,6 +127,21 @@
 .record-form .field textarea { min-height: 96px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
 .record-form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .record-form-actions .button { min-height: 44px; border-radius: 8px; font-size: 12px; }
+.record-form > h3 { margin: 0; color: var(--navy); font-size: 15px; }
+.record-item-copy a { color: var(--blue); text-decoration: none; }
+.record-item-copy a:hover { text-decoration: underline; }
+.optional-label { color: #74869b; font-size: 12px; font-weight: 500; }
+.selected-skill-list, .skill-catalog { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.selected-skill-list { min-height: 38px; margin-bottom: 14px; }
+.skill-chip { min-height: 34px; padding: 0 12px; color: #52677e; background: #fff; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; }
+.skill-chip:hover { border-color: #84bdf0; color: var(--blue); }
+.skill-chip.selected { color: #086fc5; background: var(--blue-soft); border-color: transparent; }
+.skill-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.skill-search { margin-bottom: 12px; }
+.skill-search .field-label { font-size: 12px; }
+.skill-search input { min-height: 44px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+.skill-save-actions { align-items: center; margin-top: 16px; }
+.skill-save-actions .field-help { margin: 0; }
 .current-role-check { min-height: 44px; display: inline-flex; align-items: center; gap: 10px; color: #52677f; font-size: 13px; cursor: pointer; }
 .current-role-check input { width: 18px; height: 18px; accent-color: var(--blue); }
 .record-description-field { max-width: 760px; }

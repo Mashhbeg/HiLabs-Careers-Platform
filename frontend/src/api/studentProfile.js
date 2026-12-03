@@ -241,6 +241,99 @@ export async function deleteStudentExperience(accessToken, experienceId) {
   });
 }
 
+function getList(payload) {
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
+  return [];
+}
+
+export async function getStudentProjects(accessToken) {
+  const { payload } = await request('/students/me/projects', { accessToken });
+  return getList(payload);
+}
+
+export async function createStudentProject(accessToken, project) {
+  const { payload } = await request('/students/me/projects', {
+    accessToken,
+    method: 'POST',
+    body: JSON.stringify(project),
+  });
+  return payload?.data?.data || payload?.data;
+}
+
+export async function updateStudentProject(accessToken, projectId, project) {
+  const { payload } = await request(`/students/me/projects/${encodeURIComponent(projectId)}`, {
+    accessToken,
+    method: 'PATCH',
+    body: JSON.stringify(project),
+  });
+  return payload?.data?.data || payload?.data;
+}
+
+export async function deleteStudentProject(accessToken, projectId) {
+  await request(`/students/me/projects/${encodeURIComponent(projectId)}`, {
+    accessToken,
+    method: 'DELETE',
+  });
+}
+
+export async function getSkillsCatalog(accessToken) {
+  const { payload } = await request('/skills', { accessToken });
+  return getList(payload);
+}
+
+export async function getStudentSkills(accessToken) {
+  const { payload, response } = await request('/students/me/skills', { accessToken });
+  return {
+    skills: getList(payload),
+    etag: response.headers.get('ETag'),
+  };
+}
+
+export async function replaceStudentSkills(accessToken, etag, skillIds) {
+  if (!etag) throw new Error('Reload your skills before saving changes.');
+  const { payload, response } = await request('/students/me/skills', {
+    accessToken,
+    method: 'PUT',
+    headers: { 'If-Match': etag },
+    body: JSON.stringify({ skillIds }),
+  });
+  return {
+    skills: getList(payload),
+    etag: response.headers.get('ETag'),
+  };
+}
+
+export async function getStudentCertifications(accessToken) {
+  const { payload } = await request('/students/me/certifications', { accessToken });
+  return getList(payload);
+}
+
+export async function createStudentCertification(accessToken, certification) {
+  const { payload } = await request('/students/me/certifications', {
+    accessToken,
+    method: 'POST',
+    body: JSON.stringify(certification),
+  });
+  return payload?.data?.data || payload?.data;
+}
+
+export async function updateStudentCertification(accessToken, certificationId, certification) {
+  const { payload } = await request(`/students/me/certifications/${encodeURIComponent(certificationId)}`, {
+    accessToken,
+    method: 'PATCH',
+    body: JSON.stringify(certification),
+  });
+  return payload?.data?.data || payload?.data;
+}
+
+export async function deleteStudentCertification(accessToken, certificationId) {
+  await request(`/students/me/certifications/${encodeURIComponent(certificationId)}`, {
+    accessToken,
+    method: 'DELETE',
+  });
+}
+
 export async function updateStudentProfile(accessToken, etag, changes) {
   if (!etag) {
     throw new Error('Read the latest profile before saving changes.');

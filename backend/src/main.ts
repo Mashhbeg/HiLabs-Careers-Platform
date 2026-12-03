@@ -23,6 +23,7 @@ async function bootstrap() {
   app.enableCors({
     origin: allowedOrigins,
     credentials: true,
+    exposedHeaders: ['ETag'],
   });
 
   const port = process.env.PORT || 3000;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import StudentEducationExperience from './StudentEducationExperience.jsx'
+import StudentProjectsSkills from './StudentProjectsSkills.jsx'
 import {
   getStudentFileDownloadUrl,
   getStudentFileStatus,
@@ -611,7 +612,7 @@ function App() {
 
       <div className="page-column">
         <header className="topbar">
-          <div className="breadcrumbs"><span>My workspace</span><i>/</i><strong>My profile</strong></div>
+          <div className="breadcrumbs"><span>My workspace</span><i>/</i><strong>{profileSection === 'education' ? 'Education & experience' : profileSection === 'projects' ? 'Projects & skills' : 'My profile'}</strong></div>
           <div className="topbar-actions">
             <button className="icon-button search-button" type="button" aria-label="Search">⌕</button>
             <button className="icon-button notification-button" type="button" aria-label="Notifications">♧</button>
@@ -624,8 +625,8 @@ function App() {
           <div className="page-kicker">STUDENT WORKSPACE <span>/</span> {new Date().getFullYear()}</div>
           <div className="page-heading">
             <div>
-              <h1>{profileSection === 'education' ? 'Education & experience' : 'My profile'}</h1>
-              <p>{profileSection === 'education' ? 'Add your learning and work history in one place.' : 'Tell your story. Give employers a clear view of what you can do.'}</p>
+              <h1>{profileSection === 'education' ? 'Education & experience' : profileSection === 'projects' ? 'Projects & skills' : 'My profile'}</h1>
+              <p>{profileSection === 'education' ? 'Add your learning and work history in one place.' : profileSection === 'projects' ? 'Show the work you’ve built and the skills you bring.' : 'Tell your story. Give employers a clear view of what you can do.'}</p>
             </div>
               <div className="welcome-chip"><span className="welcome-dot" /> {accessToken ? `Hi, ${form.firstName || 'there'}` : 'Profile draft'}</div>
           </div>
@@ -633,6 +634,7 @@ function App() {
           <nav className="profile-tabs" aria-label="Profile sections">
             <button type="button" className={profileSection === 'personal' ? 'active' : ''} aria-current={profileSection === 'personal' ? 'page' : undefined} onClick={() => setProfileSection('personal')}>Personal</button>
             <button type="button" className={profileSection === 'education' ? 'active' : ''} aria-current={profileSection === 'education' ? 'page' : undefined} onClick={() => setProfileSection('education')}>Education &amp; experience</button>
+            <button type="button" className={profileSection === 'projects' ? 'active' : ''} aria-current={profileSection === 'projects' ? 'page' : undefined} onClick={() => setProfileSection('projects')}>Projects &amp; skills</button>
           </nav>
 
           {loading && <div className="inline-state" role="status">Loading your profile…</div>}
@@ -640,6 +642,12 @@ function App() {
           {notice && <div className="inline-state state-success" role="status">{notice}</div>}
 
           {profileSection === 'education' ? <StudentEducationExperience
+            accessToken={accessToken}
+            onRecordsChanged={async () => {
+              const latest = await getStudentProfileCompletion(accessToken)
+              setCompletion(latest || {})
+            }}
+          /> : profileSection === 'projects' ? <StudentProjectsSkills
             accessToken={accessToken}
             onRecordsChanged={async () => {
               const latest = await getStudentProfileCompletion(accessToken)
