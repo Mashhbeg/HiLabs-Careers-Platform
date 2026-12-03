@@ -53,7 +53,7 @@ The main exported collection is `backend/postman/HiLabs Careers - Full Flow Read
 
 2. Fill in `backend/.env` with your own database, JWT, Resend, and R2 values. Keep this file private; it is excluded from Git.
 
-3. Apply the SQL migrations in `backend/sql/` to your database in numeric order, from `001_student_educations.sql` through `018_student_skill_catalog.sql`.
+3. Apply the SQL migrations in `backend/sql/` to your database in numeric order, from `001_student_educations.sql` through `019_dsa_skills.sql`.
 
 4. Install dependencies and start the API:
 
