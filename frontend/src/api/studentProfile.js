@@ -1,0 +1,269 @@
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1'
+).replace(/\/$/, '');
+
+export async function loginAccount(email, password) {
+  const { payload } = await request('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim(), password }),
+  });
+
+  const result = payload?.data ?? payload;
+  const accessToken = result?.accessToken ?? result?.token;
+  const role = typeof result?.user?.role === 'string' ? result.user.role.trim().toUpperCase() : '';
+  if (!accessToken) {
+    throw new Error('The API login response did not include an access token.');
+  }
+  if (!['STUDENT', 'PORTAL_HR', 'MASTER_ADMIN'].includes(role)) {
+    throw new Error(role
+      ? `This account has the ${role} role, which cannot access the student workspace.`
+      : 'The API login response did not include a recognized account role.');
+  }
+
+  return { accessToken, user: { ...result.user, role } };
+}
+
+export async function getCurrentUser(accessToken) {
+  const { payload } = await request('/auth/me', { accessToken });
+  return payload?.data;
+}
+
+export async function getPrograms() {
+  const { payload } = await request('/programs');
+  return payload?.data || [];
+}
+
+export async function addStudentAllowlistEntry(accessToken, details) {
+  const { payload } = await request('/admin/student-allowlist', {
+    accessToken,
+    method: 'POST',
+    body: JSON.stringify(details),
+  });
+  return payload?.data;
+}
+
+export async function requestStudentRegistration(email) {
+  const { payload } = await request('/student-registrations', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim() }),
+  });
+  return payload;
+}
+
+export async function requestPasswordReset(email) {
+  const { payload } = await request('/auth/password-reset/request', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim() }),
+  });
+  return payload;
+}
+
+export async function confirmPasswordReset(token, newPassword) {
+  const { payload } = await request('/auth/password-reset/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token, newPassword }),
+  });
+  return payload;
+}
+
+export async function resendEmailVerification(email) {
+  const { payload } = await request('/auth/email-verification/resend', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim() }),
+  });
+  return payload;
+}
+
+export async function getStudentRegistration(token) {
+  const { payload } = await request(`/student-registrations/${encodeURIComponent(token)}`);
+  return payload?.data;
+}
+
+export async function completeStudentRegistration({ token, email, firstName, lastName, password }) {
+  const { payload } = await request('/student-registrations/complete', {
+    method: 'POST',
+    body: JSON.stringify({ token, firstName: firstName.trim(), lastName: lastName.trim(), password }),
+  });
+
+  const result = payload?.data;
+  if (!result?.accessToken || result?.user?.role !== 'STUDENT') {
+    throw new Error('Registration completed, but the student session could not be started. Sign in with your new account.');
+  }
+  return { accessToken: result.accessToken, user: result.user || { email, role: 'STUDENT' } };
+}
+
+export async function logoutStudent(accessToken) {
+  await request('/auth/logout', { accessToken, method: 'POST' });
+}
+
+async function request(path, { accessToken, _retried = false, ...options } = {}) {
+  const headers = new Headers(options.headers);
+  headers.set('Accept', 'application/json');
+
+  if (accessToken) {
+    headers.set('Authorization', `Bearer ${accessToken}`);
+  }
+
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+    credentials: 'include',
+  });
+
+  if (response.status === 401 && accessToken && path !== '/auth/refresh' && !_retried) {
+    try {
+      const { payload: refreshed } = await request('/auth/refresh', { method: 'POST' });
+      if (refreshed?.accessToken) {
+        sessionStorage.setItem('studentAccessToken', refreshed.accessToken);
+        return request(path, { ...options, accessToken: refreshed.accessToken, _retried: true });
+      }
+    } catch {
+      // Fall through to the original unauthorized response.
+    }
+  }
+
+  const responseText = await response.text();
+  let payload;
+
+  if (responseText) {
+    try {
+      payload = JSON.parse(responseText);
+    } catch {
+      throw new Error('The API returned a response that is not valid JSON.');
+    }
+  }
+
+  if (!response.ok) {
+    const message = Array.isArray(payload?.message)
+      ? payload.message.join(', ')
+      : payload?.message || `Request failed (${response.status}).`;
+    const error = new Error(message);
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
+  }
+
+  return { payload, response };
+}
+
+function readProfileEtag(payload, response) {
+  const headerValue = response.headers.get('ETag');
+  if (headerValue) return headerValue;
+
+  const bodyValue = payload?.data?.profile_etag;
+  return bodyValue ? `"${bodyValue}"` : null;
+}
+
+export async function getStudentProfile(accessToken) {
+  const { payload, response } = await request('/students/me/profile', {
+    accessToken,
+  });
+
+  return {
+    profile: payload?.data,
+    etag: readProfileEtag(payload, response),
+  };
+}
+
+export async function getStudentProfileCompletion(accessToken) {
+  const { payload } = await request('/students/me/profile/completion', {
+    accessToken,
+  });
+
+  return payload?.data;
+}
+
+export async function updateStudentProfile(accessToken, etag, changes) {
+  if (!etag) {
+    throw new Error('Read the latest profile before saving changes.');
+  }
+
+  const { payload, response } = await request('/students/me/profile', {
+    accessToken,
+    method: 'PATCH',
+    headers: { 'If-Match': etag },
+    body: JSON.stringify(changes),
+  });
+
+  return {
+    profile: payload?.data,
+    etag: readProfileEtag(payload, response),
+  };
+}
+
+export async function getStudentFileStatus(accessToken, fileId) {
+  const { payload } = await request(`/files/${encodeURIComponent(fileId)}`, {
+    accessToken,
+  });
+  return payload?.data;
+}
+
+export async function getStudentFileDownloadUrl(accessToken, fileId) {
+  const { payload } = await request(
+    `/files/${encodeURIComponent(fileId)}/download`,
+    { accessToken },
+  );
+  return payload?.data;
+}
+
+export async function uploadStudentProfilePhoto(accessToken, file, onScanStatus) {
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  const extensionByType = {
+    'image/jpeg': ['jpg', 'jpeg'],
+    'image/png': ['png'],
+    'image/webp': ['webp'],
+  };
+
+  if (!extensionByType[file.type]?.includes(extension)) {
+    throw new Error('Choose a JPG, PNG, or WEBP image.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Profile photos must be 5 MB or smaller.');
+  }
+
+  const idempotencyKey = crypto.randomUUID();
+  const { payload: uploadPayload } = await request('/files/uploads', {
+    accessToken,
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({
+      purpose: 'PROFILE_PHOTO',
+      filename: file.name.replace(/\.jpeg$/i, '.jpg'),
+      contentType: file.type,
+      sizeBytes: file.size,
+    }),
+  });
+
+  const upload = uploadPayload?.data;
+  const putResponse = await fetch(upload.uploadUrl, {
+    method: upload.method || 'PUT',
+    headers: upload.headers,
+    body: file,
+  });
+  if (!putResponse.ok) {
+    throw new Error(`Photo upload failed (${putResponse.status}).`);
+  }
+
+  await request(`/files/${encodeURIComponent(upload.fileId)}/complete`, {
+    accessToken,
+    method: 'POST',
+  });
+
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const status = await getStudentFileStatus(accessToken, upload.fileId);
+    onScanStatus?.(status);
+    if (status.status === 'READY' && status.virusScanStatus === 'CLEAN') {
+      return { fileId: upload.fileId, status };
+    }
+    if (status.status === 'REJECTED' || status.virusScanStatus === 'ERROR') {
+      throw new Error('The photo did not pass the security scan. Choose another image.');
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 1000));
+  }
+
+  throw new Error('The security scan is taking longer than expected. Check again shortly.');
+}

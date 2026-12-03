@@ -305,6 +305,7 @@ export class StudentService {
           'githubUrl',
           'linkedinUrl',
           'portfolioUrl',
+          'preferredWorkMode',
         ];
 
         const invalidLinks = Object.keys(
@@ -319,9 +320,22 @@ export class StudentService {
           );
         }
 
+        if (
+          body.profileData.preferredWorkMode !== undefined &&
+          body.profileData.preferredWorkMode !== null &&
+          !['ONSITE', 'HYBRID', 'REMOTE'].includes(body.profileData.preferredWorkMode)
+        ) {
+          throw new UnprocessableEntityException(
+            'preferredWorkMode must be ONSITE, HYBRID, or REMOTE',
+          );
+        }
+
         for (const value of Object.values(
           body.profileData,
         )) {
+          if (value === 'ONSITE' || value === 'HYBRID' || value === 'REMOTE') {
+            continue;
+          }
           if (
             value !== null &&
             typeof value !== 'string'
@@ -390,6 +404,30 @@ export class StudentService {
         throw new UnprocessableEntityException(
           'profilePhotoFileId must be a valid UUID',
         );
+      }
+
+      if (body.profilePhotoFileId) {
+        const photoResult = await this.database.withUserContext(
+          userId,
+          'STUDENT',
+          (client) => client.query<{ status: string; virusScanStatus: string }>(
+            `SELECT status, virus_scan_status AS "virusScanStatus"
+             FROM public.files
+             WHERE id = $1 AND owner_user_id = $2 AND purpose = 'PROFILE_PHOTO'`,
+            [body.profilePhotoFileId, userId],
+          ),
+        );
+        const photo = photoResult.rows[0];
+        if (!photo) {
+          throw new UnprocessableEntityException(
+            'profilePhotoFileId must belong to this student and use purpose PROFILE_PHOTO',
+          );
+        }
+        if (photo.status !== 'READY' || photo.virusScanStatus !== 'CLEAN') {
+          throw new ConflictException(
+            'Profile photo must finish scanning and be clean before it can be saved',
+          );
+        }
       }
 
       const fields: Record<string, string> = {

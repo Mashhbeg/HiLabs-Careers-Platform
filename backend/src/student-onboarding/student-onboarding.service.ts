@@ -79,8 +79,8 @@ export class StudentOnboardingService {
     });
 
     if (registration) {
-      const apiUrl = (process.env.PUBLIC_API_BASE_URL || 'http://localhost:3000/api/v1').replace(/\/$/, '');
-      const link = `${apiUrl}/student-registrations/${encodeURIComponent(registration.token)}`;
+      const frontendUrl = (process.env.FRONTEND_BASE_URL || 'http://localhost:5176').replace(/\/$/, '');
+      const link = `${frontendUrl}/?registrationToken=${encodeURIComponent(registration.token)}`;
       this.devMailbox.recordRegistration(email, registration.token, link);
       await this.sendEmailSafely(
         email,
@@ -194,7 +194,8 @@ export class StudentOnboardingService {
     const userId = randomUUID();
     let email = '';
 
-    await this.database.withUserContext(PUBLIC_CONTEXT_ID, 'PUBLIC', async (client) => {
+    try {
+      await this.database.withUserContext(PUBLIC_CONTEXT_ID, 'PUBLIC', async (client) => {
       const selected = await client.query<{
         entryId: string;
         email: string;
@@ -249,7 +250,18 @@ export class StudentOnboardingService {
       if (consumed.rowCount !== 1) {
         throw new GoneException({ statusCode: 410, error: 'Gone', code: 'LINK_EXPIRED', message: 'This registration link has expired or was already used' });
       }
-    });
+      });
+    } catch (error) {
+      if ((error as { code?: string })?.code === '23505') {
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          code: 'ACCOUNT_OR_REGISTRATION_ALREADY_EXISTS',
+          message: 'An account may already exist for this email, or this registration link was already used. Sign in or request a fresh link.',
+        });
+      }
+      throw error;
+    }
 
     const session = await this.auth.login(email, password, response);
     return {

@@ -10,8 +10,18 @@ async function bootstrap() {
 
   app.use(cookieParser());
 
+  const allowedOrigins = (process.env.CORS_ORIGINS || [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:5176',
+    'http://127.0.0.1:5176',
+  ].join(','))
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: 'http://localhost:5173',
+    origin: allowedOrigins,
     credentials: true,
   });
 

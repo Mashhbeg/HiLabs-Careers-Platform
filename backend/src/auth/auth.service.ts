@@ -234,6 +234,7 @@ export class AuthService {
       text: `Use this single-use link to verify your email. It expires in 24 hours: ${verificationLink}`,
       category: 'SECURITY',
     });
+    this.devMailbox.recordMessage(normalizedEmail, 'email_verification', verificationToken, verificationLink);
 
     if (genericResponse) {
       return { message: 'If the account is eligible, a verification email has been sent.' };
@@ -531,8 +532,8 @@ export class AuthService {
         `INSERT INTO public.password_reset_tokens(user_id,token_hash,expires_at)
          VALUES($1,$2,now()+interval '15 minutes')`, [user.rows[0].id, tokenHash],
       );
-      const base = (process.env.APP_PUBLIC_URL || 'http://localhost:3000').replace(/\/$/, '');
-      const link = `${base}/api/v1/auth/password-reset/confirm?token=${encodeURIComponent(token)}`;
+      const base = (process.env.FRONTEND_BASE_URL || process.env.APP_PUBLIC_URL || 'http://localhost:5176').replace(/\/$/, '');
+      const link = `${base}/?passwordResetToken=${encodeURIComponent(token)}`;
       await this.emailOutbox.enqueue({
         to: user.rows[0].email, subject: 'Reset your HiLabs Careers password',
         text: `Use this single-use link within 15 minutes to reset your password: ${link}`,
