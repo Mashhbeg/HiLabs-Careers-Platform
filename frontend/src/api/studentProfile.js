@@ -1,6 +1,7 @@
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1'
 ).replace(/\/$/, '');
+let accessTokenRefreshPromise = null;
 
 export async function loginAccount(email, password) {
   const { payload } = await request('/auth/login', {
@@ -100,8 +101,11 @@ async function request(path, { accessToken, _retried = false, ...options } = {})
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
 
-  if (accessToken) {
-    headers.set('Authorization', `Bearer ${accessToken}`);
+  const storedAccessToken = accessToken ? sessionStorage.getItem('studentAccessToken') : null;
+  const requestAccessToken = storedAccessToken || accessToken;
+
+  if (requestAccessToken) {
+    headers.set('Authorization', `Bearer ${requestAccessToken}`);
   }
 
   if (options.body && !headers.has('Content-Type')) {
@@ -114,12 +118,19 @@ async function request(path, { accessToken, _retried = false, ...options } = {})
     credentials: 'include',
   });
 
-  if (response.status === 401 && accessToken && path !== '/auth/refresh' && !_retried) {
+  if (response.status === 401 && requestAccessToken && path !== '/auth/refresh' && !_retried) {
     try {
-      const { payload: refreshed } = await request('/auth/refresh', { method: 'POST' });
-      if (refreshed?.accessToken) {
-        sessionStorage.setItem('studentAccessToken', refreshed.accessToken);
-        return request(path, { ...options, accessToken: refreshed.accessToken, _retried: true });
+      if (!accessTokenRefreshPromise) {
+        accessTokenRefreshPromise = request('/auth/refresh', { method: 'POST' })
+          .then(({ payload }) => payload?.data?.accessToken || payload?.accessToken || null)
+          .finally(() => {
+            accessTokenRefreshPromise = null;
+          });
+      }
+      const refreshedAccessToken = await accessTokenRefreshPromise;
+      if (refreshedAccessToken) {
+        sessionStorage.setItem('studentAccessToken', refreshedAccessToken);
+        return request(path, { ...options, accessToken: refreshedAccessToken, _retried: true });
       }
     } catch {
       // Fall through to the original unauthorized response.
