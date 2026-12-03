@@ -94,7 +94,11 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
 
   const availableSkills = useMemo(() => {
     const query = skillQuery.trim().toLowerCase()
-    return query ? catalog.filter((skill) => skill.name.toLowerCase().includes(query)).slice(0, 20) : []
+    if (!query) return []
+    return catalog.filter((skill) => (
+      !/^Postman Test Skill\b/i.test(skill.name)
+      && skill.name.toLowerCase().includes(query)
+    ))
   }, [catalog, skillQuery])
 
   const refreshCompletion = async () => {
@@ -328,7 +332,6 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
           })}
           {!skillQuery.trim() && <span className="field-help">Search the catalog to add a skill.</span>}
           {skillQuery.trim() && availableSkills.length === 0 && <span className="field-help">No matching skills found.</span>}
-          {skillQuery.trim() && availableSkills.length === 20 && <span className="field-help">Showing the first 20 matches. Add more letters to narrow your search.</span>}
         </div>
         <div className="record-form-actions skill-save-actions">
           <button className="button button-primary" type="button" onClick={saveSkills} disabled={!skillsDirty || busy === 'skills'}>{busy === 'skills' ? 'Saving…' : 'Save skills'}</button>
