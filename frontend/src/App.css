@@ -111,6 +111,10 @@
 .records-empty strong { color: var(--navy); font-size: 13px; }
 .record-list { display: grid; gap: 10px; }
 .record-item { padding: 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.record-item-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }
+.button-danger-outline { color: #b83232; background: #fff; border: 1px solid #efcaca; }
+.button-danger-outline:hover { color: #982929; border-color: #d99a9a; background: #fff7f7; }
+.button-danger-outline:disabled { opacity: .6; cursor: wait; }
 .record-item-copy { min-width: 0; }
 .record-item-copy h3 { margin: 0; color: var(--navy); font-size: 15px; line-height: 1.4; }
 .record-item-copy p { margin: 4px 0; color: #4f657d; font-size: 13px; line-height: 1.5; }
@@ -223,6 +227,7 @@
   .record-section .card-heading p { max-width: 230px; font-size: 10px; }
   .record-section .button { min-height: 44px; padding-inline: 11px; font-size: 10px; }
   .record-item { padding: 12px; }
+  .record-item-actions { flex-direction: column; gap: 6px; }
   .record-item-copy h3 { font-size: 13px; }
   .record-item-copy p { font-size: 11px; }
   .record-item-copy > span { font-size: 10px; }

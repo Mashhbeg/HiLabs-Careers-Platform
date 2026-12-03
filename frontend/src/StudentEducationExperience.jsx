@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import {
   createStudentEducation,
   createStudentExperience,
+  deleteStudentEducation,
+  deleteStudentExperience,
   getStudentEducations,
   getStudentExperiences,
   updateStudentEducation,
@@ -62,6 +64,7 @@ export default function StudentEducationExperience({ accessToken, onRecordsChang
   const [editingExperienceId, setEditingExperienceId] = useState(null)
   const [showEducationForm, setShowEducationForm] = useState(false)
   const [showExperienceForm, setShowExperienceForm] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
 
   const loadRecords = async () => {
     setLoading(true)
@@ -161,6 +164,40 @@ export default function StudentEducationExperience({ accessToken, onRecordsChang
     }
   }
 
+  const removeEducation = async (record) => {
+    if (!window.confirm(`Delete the education record for ${record.institution}? This cannot be undone.`)) return
+    setDeletingId(`education:${record.id}`)
+    setError('')
+    setNotice('')
+    try {
+      await deleteStudentEducation(accessToken, record.id)
+      await loadRecords()
+      await onRecordsChanged?.()
+      setNotice('Education deleted.')
+    } catch (requestError) {
+      setError(requestError.message || 'Could not delete this education record.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const removeExperience = async (record) => {
+    if (!window.confirm(`Delete the experience record for ${record.jobTitle} at ${record.companyName}? This cannot be undone.`)) return
+    setDeletingId(`experience:${record.id}`)
+    setError('')
+    setNotice('')
+    try {
+      await deleteStudentExperience(accessToken, record.id)
+      await loadRecords()
+      await onRecordsChanged?.()
+      setNotice('Experience deleted.')
+    } catch (requestError) {
+      setError(requestError.message || 'Could not delete this experience record.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   const editEducation = (record) => {
     setEducationForm({
       institution: record.institution || '',
@@ -230,7 +267,12 @@ export default function StudentEducationExperience({ accessToken, onRecordsChang
                 <p>{record.institution}{record.fieldOfStudy && record.degree ? ` · ${record.fieldOfStudy}` : ''}</p>
                 <span>{dateLabel(record.startDate)}{record.endDate ? ` – ${dateLabel(record.endDate)}` : record.startDate ? ' – Present' : ''}{record.grade ? ` · ${record.grade}` : ''}</span>
               </div>
-              <button className="button button-outline" type="button" onClick={() => editEducation(record)}>Edit</button>
+              <div className="record-item-actions">
+                <button className="button button-outline" type="button" onClick={() => editEducation(record)}>Edit</button>
+                <button className="button button-danger-outline" type="button" onClick={() => removeEducation(record)} disabled={deletingId === `education:${record.id}`} aria-label={`Delete education at ${record.institution}`}>
+                  {deletingId === `education:${record.id}` ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
             </article>
           ))}
         </div>}
@@ -273,7 +315,12 @@ export default function StudentEducationExperience({ accessToken, onRecordsChang
                 <span>{formatEmploymentType(record.employmentType)} · {dateLabel(record.startDate)}{record.isCurrent ? ' – Present' : record.endDate ? ` – ${dateLabel(record.endDate)}` : ''}</span>
                 {record.description && <p className="record-description">{record.description}</p>}
               </div>
-              <button className="button button-outline" type="button" onClick={() => editExperience(record)}>Edit</button>
+              <div className="record-item-actions">
+                <button className="button button-outline" type="button" onClick={() => editExperience(record)}>Edit</button>
+                <button className="button button-danger-outline" type="button" onClick={() => removeExperience(record)} disabled={deletingId === `experience:${record.id}`} aria-label={`Delete experience at ${record.companyName}`}>
+                  {deletingId === `experience:${record.id}` ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
             </article>
           ))}
         </div>}

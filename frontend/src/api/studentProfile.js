@@ -202,6 +202,13 @@ export async function updateStudentEducation(accessToken, educationId, education
   return payload?.data?.data || payload?.data;
 }
 
+export async function deleteStudentEducation(accessToken, educationId) {
+  await request(`/students/me/educations/${encodeURIComponent(educationId)}`, {
+    accessToken,
+    method: 'DELETE',
+  });
+}
+
 export async function getStudentExperiences(accessToken) {
   const { payload } = await request('/students/me/experiences', { accessToken });
   if (Array.isArray(payload?.data)) return payload.data;
@@ -225,6 +232,13 @@ export async function updateStudentExperience(accessToken, experienceId, experie
     body: JSON.stringify(experience),
   });
   return payload?.data?.data || payload?.data;
+}
+
+export async function deleteStudentExperience(accessToken, experienceId) {
+  await request(`/students/me/experiences/${encodeURIComponent(experienceId)}`, {
+    accessToken,
+    method: 'DELETE',
+  });
 }
 
 export async function updateStudentProfile(accessToken, etag, changes) {
