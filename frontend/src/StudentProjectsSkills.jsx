@@ -177,7 +177,8 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
     setNotice('')
   }
 
-  const saveSkills = async () => {
+  const saveSkills = async (skills) => {
+    if (loading || busy || !skillsEtag) return
     setBusy('skills')
     setError('')
     setNotice('')
@@ -185,7 +186,7 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
       const result = await replaceStudentSkills(
         accessToken,
         skillsEtag,
-        selectedSkills.map((skill) => skill.skillId || skill.id),
+        skills.map((skill) => skill.skillId || skill.id),
       )
       setSelectedSkills(recordList(result.skills))
       setSkillsEtag(result.etag || skillsEtag)
@@ -200,6 +201,17 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
     } finally {
       setBusy('')
     }
+  }
+
+  const saveFirstSuggestion = (event) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    if (event.repeat || loading || busy || !skillsEtag) return
+    const firstSuggestion = availableSkills.find((skill) => {
+      const id = skill.skillId || skill.id
+      return !selectedSkills.some((item) => (item.skillId || item.id) === id)
+    })
+    if (firstSuggestion) void saveSkills([...selectedSkills, firstSuggestion])
   }
 
   const updateCertificationField = (event) => {
@@ -317,25 +329,25 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
         <div className="selected-skill-list" aria-label="Selected skills">
           {selectedSkills.map((skill) => {
             const id = skill.skillId || skill.id
-            return <button className="skill-chip selected" key={id} type="button" onClick={() => toggleSkill(skill)} aria-label={`Remove ${skill.name}`} title={`Remove ${skill.name}`}>{skill.name}<span aria-hidden="true"> ×</span></button>
+            return <button className="skill-chip selected" key={id} type="button" disabled={busy === 'skills'} onClick={() => toggleSkill(skill)} aria-label={`Remove ${skill.name}`} title={`Remove ${skill.name}`}>{skill.name}<span aria-hidden="true"> ×</span></button>
           })}
           {selectedSkills.length === 0 && <div className="records-empty"><strong>No skills added yet</strong><span>Choose skills from the catalog below.</span></div>}
         </div>
         <label className="field skill-search" htmlFor="skill-search">
           <span className="field-label">Find a skill</span>
-          <input id="skill-search" type="search" value={skillQuery} onChange={(event) => setSkillQuery(event.target.value)} placeholder="Search the skills catalog" />
+          <input id="skill-search" type="search" value={skillQuery} readOnly={busy === 'skills'} onChange={(event) => setSkillQuery(event.target.value)} onKeyDown={saveFirstSuggestion} placeholder="Search the skills catalog" />
         </label>
         <div className="skill-catalog" aria-label="Available skills">
           {availableSkills.map((skill) => {
             const id = skill.skillId || skill.id
             const selected = selectedSkills.some((item) => (item.skillId || item.id) === id)
-            return <button className={`skill-chip ${selected ? 'selected' : ''}`} key={id} type="button" aria-pressed={selected} onClick={() => toggleSkill(skill)}>{selected ? '✓ ' : '+ '}{skill.name}</button>
+            return <button className={`skill-chip ${selected ? 'selected' : ''}`} key={id} type="button" aria-pressed={selected} disabled={busy === 'skills'} onClick={() => toggleSkill(skill)}>{selected ? '✓ ' : '+ '}{skill.name}</button>
           })}
           {!skillQuery.trim() && <span className="field-help">Search the catalog to add a skill.</span>}
           {skillQuery.trim() && availableSkills.length === 0 && <span className="field-help">No matching skills found.</span>}
         </div>
         <div className="record-form-actions skill-save-actions">
-          <button className="button button-primary" type="button" onClick={saveSkills} disabled={!skillsDirty || busy === 'skills'}>{busy === 'skills' ? 'Saving…' : 'Save skills'}</button>
+          <button className="button button-primary" type="button" onClick={() => void saveSkills(selectedSkills)} disabled={!skillsDirty || loading || Boolean(busy) || !skillsEtag}>{busy === 'skills' ? 'Saving…' : 'Save skills'}</button>
           {skillsDirty && <span className="field-help">Save your changes to update profile completion.</span>}
         </div>
       </section>

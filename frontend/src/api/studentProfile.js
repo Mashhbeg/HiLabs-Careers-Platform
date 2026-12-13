@@ -15,9 +15,9 @@ export async function loginAccount(email, password) {
   if (!accessToken) {
     throw new Error('The API login response did not include an access token.');
   }
-  if (!['STUDENT', 'PORTAL_HR', 'MASTER_ADMIN'].includes(role)) {
+  if (!['STUDENT', 'PORTAL_HR', 'MASTER_ADMIN', 'COMPANY_USER'].includes(role)) {
     throw new Error(role
-      ? `This account has the ${role} role, which cannot access the student workspace.`
+      ? `This account has the ${role} role, which cannot access this workspace.`
       : 'The API login response did not include a recognized account role.');
   }
 
@@ -393,15 +393,23 @@ export async function uploadStudentProfilePhoto(accessToken, file, onScanStatus)
     throw new Error('Profile photos must be 5 MB or smaller.');
   }
 
-  const idempotencyKey = crypto.randomUUID();
+  const fileId = await uploadStudentFile(accessToken, file, {
+    purpose: 'PROFILE_PHOTO',
+    filename: file.name.replace(/\.jpeg$/i, '.jpg'),
+  });
+
+  return waitForStudentFileScan(accessToken, fileId, onScanStatus, 'photo');
+}
+
+async function uploadStudentFile(accessToken, file, { purpose, filename, contentType = file.type }) {
   const { payload: uploadPayload } = await request('/files/uploads', {
     accessToken,
     method: 'POST',
-    headers: { 'Idempotency-Key': idempotencyKey },
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: JSON.stringify({
-      purpose: 'PROFILE_PHOTO',
-      filename: file.name.replace(/\.jpeg$/i, '.jpg'),
-      contentType: file.type,
+      purpose,
+      filename,
+      contentType,
       sizeBytes: file.size,
     }),
   });
@@ -411,27 +419,79 @@ export async function uploadStudentProfilePhoto(accessToken, file, onScanStatus)
     method: upload.method || 'PUT',
     headers: upload.headers,
     body: file,
+  }).catch((cause) => {
+    throw new Error('The browser could not upload the file to storage. Check the connection and the storage bucket’s CORS policy.', { cause });
   });
   if (!putResponse.ok) {
-    throw new Error(`Photo upload failed (${putResponse.status}).`);
+    throw new Error(`File upload failed (${putResponse.status}).`);
   }
 
   await request(`/files/${encodeURIComponent(upload.fileId)}/complete`, {
     accessToken,
     method: 'POST',
   });
+  return upload.fileId;
+}
 
+async function waitForStudentFileScan(accessToken, fileId, onScanStatus, label) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    const status = await getStudentFileStatus(accessToken, upload.fileId);
+    const status = await getStudentFileStatus(accessToken, fileId);
     onScanStatus?.(status);
     if (status.status === 'READY' && status.virusScanStatus === 'CLEAN') {
-      return { fileId: upload.fileId, status };
+      return { fileId, status };
     }
     if (status.status === 'REJECTED' || status.virusScanStatus === 'ERROR') {
-      throw new Error('The photo did not pass the security scan. Choose another image.');
+      const error = new Error(`The ${label} did not pass the security scan. Choose another ${label === 'photo' ? 'image' : 'file'}.`);
+      error.scanFailed = true;
+      throw error;
     }
     await new Promise((resolve) => window.setTimeout(resolve, 1000));
   }
 
   throw new Error('The security scan is taking longer than expected. Check again shortly.');
+}
+
+export async function getStudentResumes(accessToken, cursor) {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  const { payload } = await request(`/students/me/resumes${query}`, { accessToken });
+  return { records: payload.data, nextCursor: payload.meta?.nextCursor };
+}
+
+export async function uploadStudentResumeFile(accessToken, file) {
+  if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')) {
+    throw new Error('Choose a PDF résumé.');
+  }
+  if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+    throw new Error('Choose a nonempty PDF no larger than 10 MB.');
+  }
+  return uploadStudentFile(accessToken, file, {
+    purpose: 'RESUME',
+    filename: file.name,
+    contentType: 'application/pdf',
+  });
+}
+
+export async function addStudentResume(accessToken, fileId, idempotencyKey) {
+  await waitForStudentFileScan(accessToken, fileId, undefined, 'résumé');
+  const { payload } = await request('/students/me/resumes', {
+    accessToken,
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({ fileId }),
+  });
+  return payload.data;
+}
+
+export async function setCurrentStudentResume(accessToken, resumeId) {
+  await request(`/students/me/resumes/${encodeURIComponent(resumeId)}/current`, {
+    accessToken,
+    method: 'PUT',
+  });
+}
+
+export async function deleteStudentResume(accessToken, resumeId) {
+  await request(`/students/me/resumes/${encodeURIComponent(resumeId)}`, {
+    accessToken,
+    method: 'DELETE',
+  });
 }
