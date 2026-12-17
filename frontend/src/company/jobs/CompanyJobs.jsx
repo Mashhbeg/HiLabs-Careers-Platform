@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { getSkillsCatalog } from './api/studentProfile.js'
-import CompanyTalentSearch from './CompanyTalentSearch.jsx'
-import CompanyInterviews from './CompanyInterviews.jsx'
-import CompanyApplicants from './CompanyApplicants.jsx'
-import CompanyVerification from './CompanyVerification.jsx'
-import CompanyRecruiters from './CompanyRecruiters.jsx'
+import { getSkillsCatalog } from '../../services/studentProfile.js'
+import CompanyTalentSearch from '../talent/CompanyTalentSearch.jsx'
+import CompanyInterviews from '../interviews/CompanyInterviews.jsx'
+import CompanyApplicants from '../applicants/CompanyApplicants.jsx'
+import CompanyVerification from '../verification/CompanyVerification.jsx'
+import { workspaceKey } from '../../company-onboarding/onboarding.js'
+import CompanyRecruiters from '../recruiters/CompanyRecruiters.jsx'
 import './CompanyJobs.css'
 
 const employmentTypes = ['Internship', 'Apprenticeship', 'Full-time', 'Part-time', 'Contract']
@@ -128,10 +129,10 @@ function RecruiterOverview({ onReview, onPost }) {
   </>
 }
 
-export default function CompanyJobs({ companyId, email, role, preview, previewCompany = 'primary', accessToken, onSignOut }) {
-  const storageKey = `hilabsCompanyJobs:${preview ? (previewCompany === 'secondary' ? 'design-preview-secondary' : 'design-preview') : companyId}`
+export default function CompanyJobs({ companyId, email, role, preview, previewCompany = 'primary', registration, accessToken, onSignOut }) {
+  const storageKey = preview ? workspaceKey(previewCompany) : `hilabsCompanyJobs:${companyId}`
   const [jobs, setJobs] = useState(() => loadJobs(storageKey))
-  const [page, setPage] = useState('overview')
+  const [page, setPage] = useState(preview && role === 'Company Admin' && new URLSearchParams(window.location.search).get('page') === 'recruiters' ? 'recruiters' : 'overview')
   const [filter, setFilter] = useState('All')
   const [draft, setDraft] = useState(blankJob)
   const [applicantJobId, setApplicantJobId] = useState(() => loadApplicantJobId(storageKey))
@@ -248,18 +249,19 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
 
   return <div className="company-jobs student-workspace student-workspace-dark">
     <header className="topbar">
-      <a className="student-brand" href={preview ? `?preview=${previewRole}${previewCompany === 'secondary' ? '&company=secondary' : ''}` : '#overview'} aria-label="HiLabs Careers">
+      <a className="student-brand" href={preview ? window.location.search : '#overview'} aria-label="HiLabs Careers">
         <span className="student-brand-mark" aria-hidden="true">H</span><span>HiLabs Careers</span>
       </a>
       {preview ? <div className="topbar-actions">
-        <label className="company-switch">Company
+        {registration ? <strong>{registration.name}</strong> : <label className="company-switch">Company
           <select value={previewCompany} onChange={(event) => {
             window.location.search = `?preview=${previewRole}${event.target.value === 'secondary' ? '&company=secondary' : ''}`
           }}>
-            <option value="primary">Company 1</option>
-            <option value="secondary">Company 2</option>
+            <option value="primary">Example Analytics</option>
+            <option value="secondary">Orbit Labs</option>
           </select>
-        </label>
+        </label>}
+        <a className="company-exit" href="?preview=access&sample=1">Company access</a>
         <a className="company-exit" href={window.location.pathname}>Exit preview</a>
       </div>
         : <div className="topbar-actions"><span className="top-name">{email}</span><button className="button company-secondary" type="button" onClick={onSignOut}>Sign out</button></div>}
@@ -291,8 +293,8 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
         {notice && <div className="inline-state state-success" role="status">{notice}</div>}
         {page === 'talent' && preview && <CompanyTalentSearch />}
         {page === 'interviews' && preview && <CompanyInterviews key={storageKey} pipeline={pipeline} storageKey={storageKey} onReview={openApplicants} />}
-        {page === 'verification' && canManageCompany && <CompanyVerification storageKey={storageKey} preview={preview} previewCompany={previewCompany} />}
-        {page === 'recruiters' && canManageCompany && <CompanyRecruiters storageKey={storageKey} />}
+        {page === 'verification' && canManageCompany && <CompanyVerification storageKey={storageKey} preview={preview} previewCompany={previewCompany} registration={registration} />}
+        {page === 'recruiters' && canManageCompany && <CompanyRecruiters storageKey={storageKey} company={preview ? previewCompany : null} />}
         {page === 'overview' && !canManageCompany && <RecruiterOverview onReview={openApplicants} onPost={() => openDraft()} />}
         {page === 'overview' && canManageCompany && <>
           <div className="company-overview-grid">

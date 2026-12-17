@@ -1,4 +1,26 @@
 .company-jobs { min-height: 100dvh; color-scheme: dark; }
+.student-workspace.shared-account-workspace {
+  --student-line: #45415e;
+  --student-muted: #c7c1dc;
+  --student-violet: #d4c7f6;
+  --student-selected: #37304f;
+  background: #141629;
+}
+.shared-account-workspace :is(.topbar, .jobs-panel) { background-color: #211e35; }
+.shared-account-workspace > main { max-width: 1100px; margin-inline: auto; }
+.student-workspace.master-admin-workspace {
+  --student-line: #3e495c;
+  --student-muted: #bec8d8;
+  --student-violet: #c5d6ed;
+  --student-selected: #2e3c53;
+  background: #121725;
+}
+.master-admin-workspace :is(.topbar, .sidebar, .jobs-panel) { background-color: #1c2536; }
+.master-admin-workspace .talent-filters :is(input, select),
+.master-admin-workspace .company-editor :is(input, select, textarea) { background-color: #121a29; }
+.master-admin-workspace .talent-filters option { background-color: #1c2536; color: var(--student-text); }
+.hr-placement-copy { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.application-list .hr-placement-copy p { margin: 0; }
 .company-jobs .topbar { gap: 12px; }
 .company-jobs .topbar-actions { min-width: 0; }
 .company-jobs .topbar .student-brand > span:last-child { display: inline; }
@@ -25,10 +47,10 @@
 .company-layout .side-nav .nav-link.active { background: var(--student-selected); color: var(--student-violet); }
 .company-layout > main { align-content: start; }
 .company-jobs .company-heading {
-  background: linear-gradient(105deg, #131629ed 15%, #191c3452), url('./assets/company-background.png') right center / cover no-repeat;
+  background: linear-gradient(105deg, #131629ed 15%, #191c3452), url('../../assets/company-background.png') right center / cover no-repeat;
 }
 .company-jobs .recruiter-heading {
-  background-image: linear-gradient(105deg, #131629ed 15%, #191c3452), url('./assets/recruiter-background.png');
+  background-image: linear-gradient(105deg, #131629ed 15%, #191c3452), url('../../assets/recruiter-background.png');
 }
 .company-layout .side-nav .hr-nav-pending { opacity: .65; cursor: default; background: transparent; }
 .student-workspace.hilabs-hr-workspace {

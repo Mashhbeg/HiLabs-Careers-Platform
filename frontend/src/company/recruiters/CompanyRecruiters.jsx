@@ -15,7 +15,7 @@ function statusOf(entry) {
   return entry.status === 'Pending' && entry.expiresAt <= Date.now() ? 'Expired' : entry.status
 }
 
-export default function CompanyRecruiters({ storageKey }) {
+export default function CompanyRecruiters({ storageKey, company }) {
   const key = `${storageKey}:recruiters`
   const [entries, setEntries] = useState(() => readEntries(key))
   const [filter, setFilter] = useState('Members')
@@ -108,11 +108,12 @@ export default function CompanyRecruiters({ storageKey }) {
       {visible.length ? <ul className="application-list">{visible.map((entry) => {
         const status = statusOf(entry)
         return <li key={entry.id}>
-          <div><strong>{entry.email}</strong><p>Company HR{filter === 'Invitations' ? ` · ${entry.preApproved ? 'Pre-approved' : 'Needs approval'}` : ''}</p></div>
+          <div><strong>{entry.name || entry.email}</strong>{entry.name && <p>{entry.email}</p>}<p>Company HR{filter === 'Invitations' ? ` · ${entry.preApproved ? 'Pre-approved' : 'Needs approval'}` : ''}</p></div>
           <div className="job-actions">
             <span className="application-status">{status}</span>
+            {company && ['Pending', 'Active', 'Awaiting approval', 'Rejected'].includes(status) && <a className="button job-save" href={`?preview=onboarding&company=${company}&invite=${entry.id}`}>{status === 'Pending' ? 'Open invitation' : 'View status'}</a>}
             {filter === 'Invitations' && status === 'Pending' && <>
-              <button type="button" className="button job-save" onClick={() => changeStatus(entry, entry.preApproved ? 'Active' : 'Awaiting approval', 'Invitation acceptance recorded.', entry.preApproved ? 'Members' : 'Requests')}>Test acceptance</button>
+              {!company && <button type="button" className="button job-save" onClick={() => changeStatus(entry, entry.preApproved ? 'Active' : 'Awaiting approval', 'Invitation acceptance recorded.', entry.preApproved ? 'Members' : 'Requests')}>Test acceptance</button>}
               <button type="button" className="button job-save" onClick={() => changeStatus(entry, 'Revoked', 'Invitation revoked.', 'Invitations')}>Revoke</button>
             </>}
             {filter === 'Requests' && <>

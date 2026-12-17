@@ -8,7 +8,7 @@ import {
   getStudentExperiences,
   updateStudentEducation,
   updateStudentExperience,
-} from './api/studentProfile.js'
+} from '../services/studentProfile.js'
 
 const emptyEducation = {
   institution: '',

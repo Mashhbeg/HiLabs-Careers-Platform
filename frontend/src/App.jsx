@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react'
-import StudentEducationExperience from './StudentEducationExperience.jsx'
-import StudentProjectsSkills from './StudentProjectsSkills.jsx'
-import StudentResumeLibrary from './StudentResumeLibrary.jsx'
-import StudentDiscoverJobs from './StudentDiscoverJobs.jsx'
-import StudentApplications from './StudentApplications.jsx'
-import CompanyJobs from './CompanyJobs.jsx'
-import HiLabsHrOverview from './HiLabsHrOverview.jsx'
-import { useStudentLocation } from './studentLocation.js'
+import StudentHome from './student/StudentHome.jsx'
+import Field from './shared/Field.jsx'
+import StudentAccess from './auth/StudentAccess.jsx'
+import StaffAccessPanel from './auth/StaffAccessPanel.jsx'
+import StudentEducationExperience from './student/StudentEducationExperience.jsx'
+import StudentProjectsSkills from './student/StudentProjectsSkills.jsx'
+import StudentResumeLibrary from './student/StudentResumeLibrary.jsx'
+import StudentDiscoverJobs from './student/StudentDiscoverJobs.jsx'
+import StudentApplications from './student/StudentApplications.jsx'
+import CompanyJobs from './company/jobs/CompanyJobs.jsx'
+import CompanyAccess from './company-onboarding/CompanyAccess.jsx'
+import ConnectApp from './account/ConnectApp.jsx'
+import CompanyOnboarding from './company-onboarding/CompanyOnboarding.jsx'
+import { registeredCompanies, readInvitations, workspaceKey } from './company-onboarding/onboarding.js'
+import AccountSettings from './account/AccountSettings.jsx'
+import HiLabsHrOverview from './hilabs-hr/HiLabsHrOverview.jsx'
+import MasterAdminOverview from './master-admin/MasterAdminOverview.jsx'
+import { useStudentLocation } from './student/studentLocation.js'
 import {
   getStudentFileDownloadUrl,
   getStudentFileStatus,
@@ -15,8 +25,6 @@ import {
   getStudentRegistration,
   completeStudentRegistration,
   getCurrentUser,
-  getPrograms,
-  addStudentAllowlistEntry,
   loginAccount,
   logoutStudent,
   requestPasswordReset,
@@ -25,7 +33,7 @@ import {
   requestStudentRegistration,
   updateStudentProfile,
   uploadStudentProfilePhoto,
-} from './api/studentProfile.js'
+} from './services/studentProfile.js'
 import './App.css'
 
 const navItems = [
@@ -47,43 +55,6 @@ function getStudentPage(page) {
   if (page === 'links') return 'profile'
   if (page === 'apply') return 'applications'
   return Object.hasOwn(studentDestinations, page) ? page : 'overview'
-}
-
-function StudentHome({ firstName, percentage, completion, loading, isPlacementReady, onProfileSection }) {
-  const missing = completion?.sections?.find((section) => !section.complete)
-  const nextSection = { experience: 'education', education: 'education', projects: 'projects', skills: 'projects', resume: 'resumes' }[missing?.key] || 'personal'
-  return (
-    <div className="student-home">
-      <h1>{firstName ? `Welcome back, ${firstName}` : 'Welcome'}</h1>
-      <section className="student-home-hero" aria-labelledby="student-home-title">
-        <div>
-          <span className="student-home-kicker">Profile readiness</span>
-          <h2 id="student-home-title">{loading ? 'Loading your profile…' : isPlacementReady ? 'You’re placement ready.' : 'Get ready for placements.'}</h2>
-          <p>{missing?.key === 'experience' ? 'Choose your experience level to complete this part of your profile.' : missing?.missing?.[0] || 'Keep your profile and résumé up to date.'}</p>
-          <a className="button student-home-action" href="#profile" onClick={() => onProfileSection(nextSection)}>{missing?.key === 'experience' ? 'Set experience level' : 'Open my profile'}</a>
-        </div>
-        {completion && <div className="student-home-score">
-          <strong>{percentage}%</strong>
-          <span>Profile complete</span>
-          <progress aria-label="Profile completion" max="100" value={percentage} />
-        </div>}
-      </section>
-      <div className="student-home-grid">
-        <section className="profile-card student-home-card">
-          <h2>Jobs to explore</h2>
-          <p>Browse roles by location, work mode, and job type.</p>
-          <a href="#jobs">Discover jobs <span aria-hidden="true">→</span></a>
-          <a href="#saved-jobs">Saved jobs <span aria-hidden="true">→</span></a>
-        </section>
-        <section className="profile-card student-home-card">
-          <h2>Application activity</h2>
-          <p>Your application updates will appear here after you apply.</p>
-          <a href="#applications">My applications <span aria-hidden="true">→</span></a>
-          <a href="#interviews">Interviews <span aria-hidden="true">→</span></a>
-        </section>
-      </div>
-    </div>
-  )
 }
 
 const emptyProfile = {
@@ -119,200 +90,6 @@ function profileToForm(profile) {
     discoverable: Boolean(profile.discoverable),
     profilePhotoFileId: profile.profile_photo_file_id || null,
   }
-}
-
-function Field({ label, value, onChange, required, type = 'text', placeholder, name }) {
-  return (
-    <label className="field" htmlFor={name}>
-      <span className="field-label">{label}{required && <b aria-hidden="true"> *</b>}</span>
-      <input
-        id={name}
-        name={name}
-        type={type}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        required={required}
-      />
-    </label>
-  )
-}
-
-const accessCopy = {
-  signin: ['Sign in', 'Use your verified student, company, or HiLabs staff account.'],
-  request: ['Request account access', 'Enter the email address registered with your HiLabs placement team.'],
-  inbox: ['Check your inbox', 'Check your inbox and spam folder for your one-time registration link.'],
-  register: ['Create student account', 'Set your name and password to finish your one-time registration.'],
-  forgot: ['Reset your password', 'Enter your account email to request a secure reset link.'],
-  reset: ['Choose a new password', 'Enter a new password for your HiLabs account.'],
-}
-
-function StudentAccess({ view, onViewChange, onSignIn, onRequestAccess, onRequestPasswordReset, onResendVerification, onConfirmPasswordReset, onCompleteRegistration, busy, error, notice, registration, registrationLoading, hasRegistrationToken, resetToken }) {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [firstName, setFirstName] = useState(null)
-  const [lastName, setLastName] = useState(null)
-  const [formError, setFormError] = useState('')
-
-  const registrationFirstName = firstName ?? registration?.firstName ?? ''
-  const registrationLastName = lastName ?? registration?.lastName ?? ''
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setFormError('')
-    if (view === 'signin') return onSignIn(email, password)
-    if (view === 'request') return onRequestAccess(email)
-    if (view === 'forgot') return onRequestPasswordReset(email)
-    if (view === 'reset') {
-      if (password.length < 8) return setFormError('Choose a password with at least 8 characters.')
-      if (password !== confirmPassword) return setFormError('The passwords do not match.')
-      return onConfirmPasswordReset(password)
-    }
-    if (view === 'register') {
-      if (password.length < 12) {
-        setFormError('Choose a password with at least 12 characters.')
-        return
-      }
-      if (password !== confirmPassword) {
-        setFormError('The passwords do not match.')
-        return
-      }
-      return onCompleteRegistration({
-        firstName: registrationFirstName,
-        lastName: registrationLastName,
-        password,
-      })
-    }
-  }
-
-  const [title, description] = accessCopy[view]
-
-  return (
-    <div className="student-access">
-      <header className="student-access-header">
-        <a href="#signin" onClick={() => onViewChange('signin')}>
-          <span aria-hidden="true">H</span> HiLabs Careers
-        </a>
-      </header>
-      <main className="student-access-main">
-        <div className="student-access-content">
-          <h1>{title}</h1>
-          <div className="student-access-layout">
-            <section className="signin-card" aria-labelledby="account-access-heading">
-              <h2 id="account-access-heading">Account access</h2>
-              <p className="signin-intro">{description}</p>
-              {view === 'register' && registrationLoading && <div className="inline-state" role="status">Checking your registration link…</div>}
-              {view === 'register' && !registrationLoading && hasRegistrationToken && !registration && <div className="inline-state state-error" role="alert">This registration link is invalid, expired, or already used. Request a new link.</div>}
-              {error && <div className="inline-state state-error" role="alert">{error}</div>}
-              {notice && <div className="inline-state state-success" role="status">{notice}</div>}
-              {formError && <div className="inline-state state-error" role="alert">{formError}</div>}
-              {view !== 'inbox' && !(view === 'register' && (!registration || registrationLoading)) && <form className="signin-form" onSubmit={submit}>
-                {view === 'register' && <>
-                  <label className="field" htmlFor="student-first-name"><span className="field-label">First name</span><input id="student-first-name" value={registrationFirstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" required /></label>
-                  <label className="field" htmlFor="student-last-name"><span className="field-label">Last name</span><input id="student-last-name" value={registrationLastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" required /></label>
-                </>}
-                {view !== 'reset' && <label className="field" htmlFor="student-email">
-                  <span className="field-label">Email</span>
-                  <input id="student-email" type="email" autoComplete="username" value={view === 'register' ? registration?.email ?? '' : email} onChange={(event) => setEmail(event.target.value)} readOnly={view === 'register'} required />
-                </label>}
-                {view === 'signin' && <label className="field" htmlFor="student-password">
-                  <span className="field-label">Password</span>
-                  <input id="student-password" type="password" autoComplete={view === 'signin' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} required />
-                </label>}
-                {(view === 'register' || view === 'reset') && <>
-                  <label className="field" htmlFor="student-password"><span className="field-label">{view === 'register' ? 'Create password' : 'New password'}</span><input id="student-password" type="password" autoComplete="new-password" minLength={view === 'register' ? 12 : 8} maxLength="128" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-                  <label className="field" htmlFor="student-confirm-password"><span className="field-label">Confirm password</span><input id="student-confirm-password" type="password" autoComplete="new-password" minLength={view === 'register' ? 12 : 8} maxLength="128" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
-                </>}
-                <button className="button button-primary signin-submit" type="submit" disabled={busy || (view === 'register' && !registration) || (view === 'reset' && !resetToken)}>{busy ? (view === 'request' || view === 'forgot' ? 'Sending…' : view === 'register' ? 'Creating account…' : view === 'reset' ? 'Updating password…' : 'Signing in…') : view === 'request' ? 'Email me a registration link' : view === 'forgot' ? 'Email me a reset link' : view === 'reset' ? 'Save new password' : view === 'register' ? 'Create student account' : 'Sign in'}</button>
-              </form>}
-              {view === 'request' && <p className="signin-footnote">For privacy, the response is the same whether the email is eligible or not. An HR/admin must add your email to the student allowlist first.</p>}
-              {view === 'register' && <p className="signin-footnote">This one-time link expires after 24 hours. Your password must be 12–128 characters.</p>}
-              {view === 'reset' && <p className="signin-footnote">This reset link expires after 15 minutes. Your new password must be 8–128 characters.</p>}
-              {view === 'signin' && <p className="signin-footnote">Your profile is available after you sign in. Email verification is required.</p>}
-              <div className="signin-links">
-                {view !== 'signin' && <button type="button" onClick={() => onViewChange('signin')}>Back to sign in</button>}
-                {view === 'inbox' && <button type="button" onClick={() => onViewChange('request')}>Use a different email</button>}
-                {view === 'register' && !registrationLoading && !registration && <button type="button" onClick={() => onViewChange('request')}>Request a new link</button>}
-                {view === 'signin' && <><button type="button" onClick={() => onViewChange('forgot')}>Forgot password?</button><button type="button" onClick={() => onResendVerification(email)}>Resend verification email</button><button type="button" onClick={() => onViewChange('request')}>Request account access</button></>}
-              </div>
-            </section>
-            <blockquote>“The work you do today opens doors tomorrow.”</blockquote>
-          </div>
-        </div>
-      </main>
-    </div>
-  )
-}
-
-function StaffAccessPanel({ accessToken, user, onSignOut }) {
-  const [form, setForm] = useState({ email: '', firstName: '', lastName: '', learnerType: 'PLACEMENT_SUPPORT', programId: '', cohort: '', batchYear: '' })
-  const [programs, setPrograms] = useState([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-
-  useEffect(() => {
-    getPrograms().then(setPrograms).catch(() => setPrograms([]))
-  }, [])
-
-  const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      await addStudentAllowlistEntry(accessToken, {
-        email: form.email.trim(),
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        learnerType: form.learnerType,
-        ...(form.learnerType === 'ENROLLED' ? { programId: form.programId } : {}),
-        ...(form.cohort.trim() ? { cohort: form.cohort.trim() } : {}),
-        ...(form.batchYear ? { batchYear: Number(form.batchYear) } : {}),
-      })
-      await requestStudentRegistration(form.email.trim())
-      setNotice(`Access approved and a one-time registration link was requested for ${form.email.trim()}. They can create their password from that link.`)
-      setForm({ email: '', firstName: '', lastName: '', learnerType: 'PLACEMENT_SUPPORT', programId: '', cohort: '', batchYear: '' })
-    } catch (requestError) {
-      setError(requestError.message || 'Could not approve student access.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <main className="signin-page">
-      <a className="brand signin-brand" href="#staff-access" aria-label="HiLabs Careers">Hi<span>Labs</span></a>
-      <section className="signin-card staff-access-card">
-        <div className="page-kicker">AUTHORIZED HI LABS ACCESS</div>
-        <h1>Student access &amp; onboarding</h1>
-        <p className="signin-intro">Signed in as {user?.email} · {user?.role}. Approve the student’s email first; we’ll then request their one-time registration link.</p>
-        {error && <div className="inline-state state-error" role="alert">{error}</div>}
-        {notice && <div className="inline-state state-success" role="status">{notice}</div>}
-        <form className="signin-form" onSubmit={submit}>
-          <label className="field" htmlFor="access-email"><span className="field-label">Student email</span><input id="access-email" name="email" type="email" value={form.email} onChange={update} required /></label>
-          <div className="field-grid">
-            <label className="field" htmlFor="access-first"><span className="field-label">First name</span><input id="access-first" name="firstName" value={form.firstName} onChange={update} required /></label>
-            <label className="field" htmlFor="access-last"><span className="field-label">Last name</span><input id="access-last" name="lastName" value={form.lastName} onChange={update} required /></label>
-          </div>
-          <label className="field" htmlFor="access-type"><span className="field-label">Learner type</span><select id="access-type" name="learnerType" value={form.learnerType} onChange={update}><option value="PLACEMENT_SUPPORT">Placement support</option><option value="ENROLLED">Enrolled in a program</option></select></label>
-          {form.learnerType === 'ENROLLED' && <>
-            <label className="field" htmlFor="access-program"><span className="field-label">Program</span><select id="access-program" name="programId" value={form.programId} onChange={update} required><option value="">Select an active program</option>{programs.filter((program) => program.status === 'ACTIVE').map((program) => <option key={program.id} value={program.id}>{program.name} ({program.code})</option>)}</select></label>
-            <div className="field-grid">
-              <label className="field" htmlFor="access-cohort"><span className="field-label">Cohort · optional</span><input id="access-cohort" name="cohort" value={form.cohort} onChange={update} /></label>
-              <label className="field" htmlFor="access-batch"><span className="field-label">Batch year · optional</span><input id="access-batch" name="batchYear" type="number" min="2000" max="2200" value={form.batchYear} onChange={update} /></label>
-            </div>
-          </>}
-          <button className="button button-primary signin-submit" type="submit" disabled={busy}>{busy ? 'Approving and sending…' : 'Approve & send registration link'}</button>
-        </form>
-        <p className="signin-footnote">This action is available only to Portal HR and Master Admin accounts. A student still must complete the link and choose their own password.</p>
-        <div className="signin-links"><button type="button" onClick={onSignOut}>Sign out</button></div>
-      </section>
-    </main>
-  )
 }
 
 function App() {
@@ -672,12 +449,36 @@ function App() {
 
   const previewParams = new URLSearchParams(window.location.search)
   const previewRole = previewParams.get('preview')
+  if (import.meta.env.DEV && previewRole === 'onboarding') return <CompanyOnboarding id={previewParams.get('invite')} company={previewParams.get('company')} />
+  if (import.meta.env.DEV && previewRole === 'account') return <AccountSettings showSample={previewParams.get('sample') === '1'} />
+  if (import.meta.env.DEV && previewRole === 'connect') return <ConnectApp />
+  if (import.meta.env.DEV && previewRole === 'access') {
+    return <CompanyAccess showSample={previewParams.get('sample') === '1'} />
+  }
+  if (import.meta.env.DEV && previewRole === 'admin') {
+    return <MasterAdminOverview page={previewParams.get('page')} showSample={previewParams.get('sample') === '1'} />
+  }
   if (import.meta.env.DEV && previewRole === 'hr') {
-    return <HiLabsHrOverview page={previewParams.get('page')} showSample={previewParams.get('sample') === '1'} />
+    return <HiLabsHrOverview page={previewParams.get('page')} learnerId={previewParams.get('learner')} showSample={previewParams.get('sample') === '1'} />
   }
   if (import.meta.env.DEV && (previewRole === 'company' || previewRole === 'recruiter')) {
-    const previewCompany = previewParams.get('company') === 'secondary' ? 'secondary' : 'primary'
-    return <CompanyJobs role={previewRole === 'recruiter' ? 'Company HR' : 'Company Admin'} preview previewCompany={previewCompany} />
+    const previewCompany = previewParams.get('company') || 'primary'
+    const member = previewParams.get('member')
+    const custom = !['primary', 'secondary'].includes(previewCompany)
+    let registration
+    let allowed = true
+    try {
+      if (custom) {
+        registration = registeredCompanies().find(item => item.id === previewCompany && item.activatedAt)
+      }
+      if (previewRole === 'recruiter' && (registration || member)) {
+        const members = readInvitations(workspaceKey(previewCompany) + ':recruiters')
+        allowed = members.some(item => item.id === member && item.status === 'Active')
+      }
+    } catch { return <CompanyAccess /> }
+    if (custom && !registration) return <CompanyOnboarding id={previewCompany} />
+    if (!allowed) return <CompanyOnboarding id={member} company={previewCompany} />
+    return <CompanyJobs role={previewRole === 'recruiter' ? 'Company HR' : 'Company Admin'} preview previewCompany={previewCompany} registration={registration} />
   }
 
   if (!accessToken) {

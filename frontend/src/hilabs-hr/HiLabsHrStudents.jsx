@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 const emptyLearners = []
 
-export default function HiLabsHrStudents({ learners = emptyLearners }) {
+export default function HiLabsHrStudents({ learners = emptyLearners, recordHref }) {
   const [search, setSearch] = useState('')
   const [programme, setProgramme] = useState('')
   const programmes = [...new Set(learners.map((learner) => learner.programme))].sort()
@@ -34,6 +34,7 @@ export default function HiLabsHrStudents({ learners = emptyLearners }) {
       {matches.length > 0 && <ul className="application-list">
         {matches.map((learner) => <li key={learner.id}>
           <div><strong>{learner.name}</strong><p>{[learner.programme, learner.cohort].filter(Boolean).join(' · ')}</p></div>
+          <a className="button job-action" href={recordHref(learner.id)} aria-label={`Open learner record for ${learner.name}`}>Open record</a>
         </li>)}
       </ul>}
     </section>

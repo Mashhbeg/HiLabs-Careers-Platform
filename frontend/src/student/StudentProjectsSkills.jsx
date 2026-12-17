@@ -11,7 +11,7 @@ import {
   replaceStudentSkills,
   updateStudentCertification,
   updateStudentProject,
-} from './api/studentProfile.js'
+} from '../services/studentProfile.js'
 
 const emptyProject = { title: '', projectUrl: '', description: '' }
 const emptyCertification = {

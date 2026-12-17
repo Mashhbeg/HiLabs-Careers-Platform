@@ -6,7 +6,7 @@ import {
   getStudentResumes,
   setCurrentStudentResume,
   uploadStudentResumeFile,
-} from './api/studentProfile.js'
+} from '../services/studentProfile.js'
 
 const isClean = (resume) => resume.fileStatus === 'READY' && resume.virusScanStatus === 'CLEAN'
 

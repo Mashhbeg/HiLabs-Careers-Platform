@@ -4,8 +4,8 @@ const emptyProfile = { name: '', website: '', location: '', linkedin: '', gstin:
 const activeProfile = { ...emptyProfile, name: 'Northstar Analytics', website: 'https://northstar.example', location: 'Pune' }
 const reviewProfile = { ...emptyProfile, name: 'Meridian Data', website: 'https://meridian.example', location: 'Bengaluru' }
 
-function getInitialProfile(storageKey, preview, previewCompany) {
-  const defaults = preview ? (previewCompany === 'secondary' ? reviewProfile : activeProfile) : emptyProfile
+function getInitialProfile(storageKey, preview, previewCompany, registration) {
+  const defaults = registration ? { ...emptyProfile, name: registration.name, location: registration.location, website: registration.website, gstin: registration.gstin, linkedin: registration.linkedin } : preview ? (previewCompany === 'secondary' ? reviewProfile : activeProfile) : emptyProfile
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey))
     return { ...defaults, ...saved }
@@ -14,14 +14,14 @@ function getInitialProfile(storageKey, preview, previewCompany) {
   }
 }
 
-export default function CompanyVerification({ storageKey, preview, previewCompany }) {
+export default function CompanyVerification({ storageKey, preview, previewCompany, registration }) {
   const key = `${storageKey}:profile`
   const initialStatus = previewCompany === 'secondary' ? 'In review' : 'Active'
-  const [profile, setProfile] = useState(() => getInitialProfile(key, preview, previewCompany))
+  const [profile, setProfile] = useState(() => getInitialProfile(key, preview, previewCompany, registration))
   const [status, setStatus] = useState(preview ? initialStatus : 'Unavailable')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const verifiedDomain = preview && status === 'Active'
+  const verifiedDomain = !registration && preview && status === 'Active'
     ? (previewCompany === 'secondary' ? 'meridian.example' : 'northstar.example')
     : ''
 
