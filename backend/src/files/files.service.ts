@@ -22,6 +22,7 @@ import { createConnection, type Socket } from 'node:net';
 import { DatabaseService } from '../database/database.service.js';
 
 const RESUME_MAX_BYTES = 10 * 1024 * 1024;
+const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const UPLOAD_URL_TTL_SECONDS = 15 * 60;
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 const SCAN_CHUNK_BYTES = 64 * 1024;
@@ -33,9 +34,14 @@ const ALLOWED_RESUME_TYPES = new Map([
     '.docx',
   ],
 ]);
+const ALLOWED_PROFILE_PHOTO_TYPES = new Map([
+  ['image/jpeg', '.jpg'],
+  ['image/png', '.png'],
+  ['image/webp', '.webp'],
+]);
 
 type UploadBody = {
-  purpose: 'RESUME' | 'ALLOWLIST_CSV';
+  purpose: 'RESUME' | 'PROFILE_PHOTO' | 'ALLOWLIST_CSV';
   filename: string;
   contentType: string;
   sizeBytes: number;
@@ -67,7 +73,7 @@ export class FilesService implements OnModuleInit {
       const pending = await this.database.query<{ id: string }>(
         `SELECT id
          FROM public.files
-         WHERE purpose IN ('RESUME', 'ALLOWLIST_CSV')
+         WHERE purpose IN ('RESUME', 'PROFILE_PHOTO', 'ALLOWLIST_CSV')
            AND uploaded_at IS NOT NULL
            AND status = 'PENDING'
            AND virus_scan_status = 'PENDING'
@@ -176,7 +182,11 @@ export class FilesService implements OnModuleInit {
       }
 
       const fileId = randomUUID();
-      const storagePrefix = input.purpose === 'ALLOWLIST_CSV' ? 'allowlists' : 'resumes';
+      const storagePrefix = input.purpose === 'ALLOWLIST_CSV'
+        ? 'allowlists'
+        : input.purpose === 'PROFILE_PHOTO'
+          ? 'profile-photos'
+          : 'resumes';
       const storageKey = `${storagePrefix}/${ownerUserId}/${fileId}`;
       const expiresAt = new Date(Date.now() + UPLOAD_URL_TTL_SECONDS * 1000);
       const insert = await client.query<FileRow>(
@@ -234,7 +244,7 @@ export class FilesService implements OnModuleInit {
   }
 
   async completeUpload(ownerUserId: string, fileId: string) {
-    const file = await this.getOwnedFile(ownerUserId, fileId, ['RESUME', 'ALLOWLIST_CSV']);
+    const file = await this.getOwnedFile(ownerUserId, fileId, ['RESUME', 'PROFILE_PHOTO', 'ALLOWLIST_CSV']);
     if (file.uploadExpiresAt && new Date(file.uploadExpiresAt).getTime() < Date.now() && !file.uploadedAt) {
       throw new GoneException({
         statusCode: 410,
@@ -309,7 +319,7 @@ export class FilesService implements OnModuleInit {
   }
 
   async getFile(ownerUserId: string, fileId: string) {
-    const file = await this.getOwnedFile(ownerUserId, fileId, ['RESUME', 'ALLOWLIST_CSV']);
+    const file = await this.getOwnedFile(ownerUserId, fileId, ['RESUME', 'PROFILE_PHOTO', 'ALLOWLIST_CSV']);
     return { data: this.toFileResponse(file) };
   }
 
@@ -345,7 +355,7 @@ export class FilesService implements OnModuleInit {
   }
 
   async getDownloadUrl(ownerUserId: string, fileId: string) {
-    const file = await this.getOwnedFile(ownerUserId, fileId);
+    const file = await this.getOwnedFile(ownerUserId, fileId, ['RESUME', 'PROFILE_PHOTO']);
     this.assertFileReady(file);
     try {
       const url = await getSignedUrl(
@@ -376,7 +386,7 @@ export class FilesService implements OnModuleInit {
   }
 
   async deleteFile(ownerUserId: string, fileId: string): Promise<void> {
-    const file = await this.getOwnedFile(ownerUserId, fileId);
+    const file = await this.getOwnedFile(ownerUserId, fileId, ['RESUME', 'PROFILE_PHOTO']);
     const references = await this.database.query(
       `SELECT EXISTS (
          SELECT 1 FROM public.student_resumes WHERE file_id = $1
@@ -414,7 +424,7 @@ export class FilesService implements OnModuleInit {
   private async getOwnedFile(
     ownerUserId: string,
     fileId: string,
-    allowedPurposes: Array<'RESUME' | 'ALLOWLIST_CSV'> = ['RESUME'],
+    allowedPurposes: Array<'RESUME' | 'PROFILE_PHOTO' | 'ALLOWLIST_CSV'> = ['RESUME'],
   ): Promise<FileRow> {
     if (!this.isUuid(fileId)) throw new NotFoundException('File not found');
     const result = await this.database.query<FileRow>(
@@ -465,7 +475,11 @@ export class FilesService implements OnModuleInit {
       );
       if (!object.Body) throw new Error('R2 returned an empty file body');
       const bytes = Buffer.from(await object.Body.transformToByteArray());
-      const maxBytes = file.purpose === 'ALLOWLIST_CSV' ? 5 * 1024 * 1024 : MAX_FILE_BYTES;
+      const maxBytes = file.purpose === 'ALLOWLIST_CSV'
+        ? 5 * 1024 * 1024
+        : file.purpose === 'PROFILE_PHOTO'
+          ? PROFILE_PHOTO_MAX_BYTES
+          : MAX_FILE_BYTES;
       if (bytes.length !== Number(file.sizeBytes) || bytes.length > maxBytes) {
         await this.rejectFile(file.id, 'ERROR');
         return;
@@ -600,6 +614,15 @@ export class FilesService implements OnModuleInit {
 
   private hasExpectedMagicBytes(contentType: string, bytes: Buffer): boolean {
     if (contentType === 'text/csv') return bytes.length > 0 && !bytes.includes(0);
+    if (contentType === 'image/jpeg') {
+      return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    }
+    if (contentType === 'image/png') {
+      return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    }
+    if (contentType === 'image/webp') {
+      return bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+    }
     if (contentType === 'application/pdf') {
       return bytes.subarray(0, 5).equals(Buffer.from('%PDF-'));
     }
@@ -630,9 +653,9 @@ export class FilesService implements OnModuleInit {
         `Unknown upload field(s): ${unknownFields.join(', ')}`,
       );
     }
-    if (input.purpose !== 'RESUME' && input.purpose !== 'ALLOWLIST_CSV') {
+    if (input.purpose !== 'RESUME' && input.purpose !== 'PROFILE_PHOTO' && input.purpose !== 'ALLOWLIST_CSV') {
       throw new UnprocessableEntityException(
-        'This upload endpoint supports RESUME or ALLOWLIST_CSV',
+        'This upload endpoint supports RESUME, PROFILE_PHOTO, or ALLOWLIST_CSV',
       );
     }
     if (
@@ -647,13 +670,21 @@ export class FilesService implements OnModuleInit {
     }
     const allowedTypes = input.purpose === 'RESUME'
       ? ALLOWED_RESUME_TYPES
-      : new Map([['text/csv', '.csv']]);
-    const maxBytes = input.purpose === 'RESUME' ? RESUME_MAX_BYTES : 5 * 1024 * 1024;
+      : input.purpose === 'PROFILE_PHOTO'
+        ? ALLOWED_PROFILE_PHOTO_TYPES
+        : new Map([['text/csv', '.csv']]);
+    const maxBytes = input.purpose === 'RESUME'
+      ? RESUME_MAX_BYTES
+      : input.purpose === 'PROFILE_PHOTO'
+        ? PROFILE_PHOTO_MAX_BYTES
+        : 5 * 1024 * 1024;
     if (typeof input.contentType !== 'string' || !allowedTypes.has(input.contentType)) {
       throw new UnprocessableEntityException(
         input.purpose === 'RESUME'
           ? 'Resume contentType must be application/pdf or the DOCX MIME type'
-          : 'Allowlist CSV contentType must be text/csv',
+          : input.purpose === 'PROFILE_PHOTO'
+            ? 'Profile photo contentType must be image/jpeg, image/png, or image/webp'
+            : 'Allowlist CSV contentType must be text/csv',
       );
     }
     if (
