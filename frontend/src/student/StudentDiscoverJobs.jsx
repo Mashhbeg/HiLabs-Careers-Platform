@@ -1,3 +1,4 @@
+import PageHeading from '../shared/PageHeading.jsx'
 import { useEffect, useRef, useState } from 'react'
 
 import { sampleJobs } from './sampleJobs.js'
@@ -79,7 +80,7 @@ export default function StudentDiscoverJobs({ savedOnly, studentId, jobId }) {
       {activeJob ? <>
         <section className="jobs-panel job-detail">
           <JobIdentity job={activeJob} />
-          <h1 ref={detailTitle} tabIndex={-1}>{activeJob.title}</h1>
+          <PageHeading ref={detailTitle} tabIndex={-1}>{activeJob.title}</PageHeading>
           <JobTags values={[activeJob.type, activeJob.mode]} />
           <strong>{activeJob.salary}</strong>
           <p>Apply by {activeJob.deadline}</p>
@@ -100,7 +101,7 @@ export default function StudentDiscoverJobs({ savedOnly, studentId, jobId }) {
             <JobTags values={activeJob.skills} />
           </section>
         </div>
-      </> : <section className="jobs-panel"><h1 ref={detailTitle} tabIndex={-1}>Job not found</h1><p>Choose a listing from Discover jobs.</p></section>}
+      </> : <section className="jobs-panel"><PageHeading ref={detailTitle} tabIndex={-1}>Job not found</PageHeading><p>Choose a listing from Discover jobs.</p></section>}
     </div>
   }
 
@@ -117,7 +118,7 @@ export default function StudentDiscoverJobs({ savedOnly, studentId, jobId }) {
 
   return <div className="discover-jobs">
     <header className="jobs-heading">
-      <h1>{savedOnly ? 'Saved jobs' : 'Discover jobs'}</h1>
+      <PageHeading>{savedOnly ? 'Saved jobs' : 'Discover jobs'}</PageHeading>
       <p>{savedOnly ? 'Revisit roles you’ve saved for later.' : 'Find roles by job title, company, or skill.'}</p>
     </header>
     {storageNotice}

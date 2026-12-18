@@ -1,3 +1,4 @@
+import PageHeading from '../shared/PageHeading.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { sampleJobs } from './sampleJobs.js'
 
@@ -75,7 +76,7 @@ export default function StudentApplications({ studentId, destination, review, jo
     {storageError && <p className="inline-state state-error" role="alert">This browser could not save the change. Try again.</p>}
     {notice && <p className="inline-state state-success" role="status">{notice}</p>}
   </>
-  const heading = (label, subtitle) => <header className="jobs-heading"><h1 ref={title} tabIndex={-1}>{label}</h1><p>{subtitle}</p></header>
+  const heading = (label, subtitle) => <header className="jobs-heading"><PageHeading ref={title} tabIndex={-1}>{label}</PageHeading><p>{subtitle}</p></header>
 
   if (destination === 'notifications') {
     const updates = applications.flatMap((item) => {

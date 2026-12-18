@@ -1,3 +1,4 @@
+import PageHeading from '../shared/PageHeading.jsx'
 import HiLabsHrAudit from './HiLabsHrAudit.jsx'
 import HiLabsHrInvitations from './HiLabsHrInvitations.jsx'
 import HiLabsHrImports from './HiLabsHrImports.jsx'
@@ -52,16 +53,17 @@ export default function HiLabsHrOverview({ page, learnerId, showSample }) {
   const showAudit = page === 'audit'
   const showImports = page === 'imports'
   const showProgrammes = page === 'programmes'
-  const showCompanies = page === 'companies'
+  const creating = page === 'create-partner'
+  const showCompanies = page === 'companies' || creating
   const learner = showRecord ? learners.find(({ id }) => id === learnerId) : undefined
   const sampleParam = showSample ? '&sample=1' : ''
   const overviewHref = `?preview=hr${sampleParam}`
   const studentsHref = `?preview=hr&page=students${sampleParam}`
   const placementsHref = `?preview=hr&page=placements${sampleParam}`
   const recordHref = (id) => `?preview=hr&page=student-record&learner=${encodeURIComponent(id)}${sampleParam}`
-  const title = showAudit ? 'Audit trail' : showInvitations ? 'Company invitations' : showImports ? 'Learner imports' : showProgrammes ? 'Programmes & cohorts' : showCompanies ? 'Partner companies' : showRecord ? learner?.name ?? 'Student record' :
+  const title = creating ? 'Create partner' : showAudit ? 'Audit trail' : showInvitations ? 'Company invitations' : showImports ? 'Learner imports' : showProgrammes ? 'Programmes & cohorts' : showCompanies ? 'Partner companies' : showRecord ? learner?.name ?? 'Student record' :
     showStudents ? 'Student directory' : showPlacements ? 'Placement tracking' : 'Placement overview'
-  const description = showAudit ? 'Review recorded changes to learners, programmes, and companies.' : showInvitations ? 'Invite partner companies and manage their registration access.' : showImports ? 'Upload learner records and review them before importing.' : showProgrammes ? 'Manage programme details and learner cohort labels.' : showCompanies ? 'Find partners and review their company information and verification status.' : showRecord ? 'Enrolment, profile readiness, and placement activity.' :
+  const description = creating ? 'Register a partner company and record your verification checks.' : showAudit ? 'Review recorded changes to learners, programmes, and companies.' : showInvitations ? 'Invite partner companies and manage their registration access.' : showImports ? 'Upload learner records and review them before importing.' : showProgrammes ? 'Manage programme details and learner cohort labels.' : showCompanies ? 'Find partners and review their company information and verification status.' : showRecord ? 'Enrolment, profile readiness, and placement activity.' :
     showStudents ? 'Find learners by name, programme, or cohort.' :
       showPlacements ? 'Follow learner applications through the hiring process.' : 'Oversee learners, hiring progress, and partner companies.'
   return <div className="company-jobs student-workspace student-workspace-dark hilabs-hr-workspace">
@@ -90,10 +92,10 @@ export default function HiLabsHrOverview({ page, learnerId, showSample }) {
           style={{ background: `linear-gradient(90deg, #131629 10%, #131629e6 36%, #13162914 80%), url("${placementBackground}") right 65% / cover no-repeat` }}
         >
           <span className="company-context">HiLabs HR</span>
-          <h1>{title}</h1>
+          <PageHeading pageTitle={showRecord ? 'Student record' : title}>{title}</PageHeading>
           <p>{description}</p>
         </header>
-        {showAudit ? <HiLabsHrAudit /> : showInvitations ? <HiLabsHrInvitations /> : showImports ? <HiLabsHrImports /> : showProgrammes ? <HiLabsHrProgrammes /> : showCompanies ? <HiLabsHrCompanies showSample={showSample} /> : showRecord ? <>
+        {showAudit ? <HiLabsHrAudit /> : showInvitations ? <HiLabsHrInvitations /> : showImports ? <HiLabsHrImports /> : showProgrammes ? <HiLabsHrProgrammes /> : showCompanies ? <HiLabsHrCompanies showSample={showSample} creating={creating} createHref={`?preview=hr&page=create-partner${sampleParam}`} /> : showRecord ? <>
           <a className="jobs-back" href={studentsHref}>Back to Student directory</a>
           {learner ? <>
             <div className="company-fields">

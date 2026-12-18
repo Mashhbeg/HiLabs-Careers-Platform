@@ -1,3 +1,5 @@
+import { validEmail } from '../shared/contact.js'
+
 export const learnerStorageKey = 'hilabs:hr:imported-learners'
 
 export function loadImportedLearners() {
@@ -5,6 +7,7 @@ export function loadImportedLearners() {
   if (!Array.isArray(saved)) throw new Error('Saved learner data could not be read.')
   return saved.map((learner) => ({
     ...learner,
+    adminHistory: Array.isArray(learner.adminHistory) ? learner.adminHistory.filter(event => event && typeof event === 'object') : [],
     email: typeof learner.email === 'string' ? learner.email.replace(/^mailto:/i, '').trim().toLowerCase() : '',
   }))
 }
@@ -28,17 +31,18 @@ export function reviewCsv(text, existing) {
   if (row.some(Boolean)) rows.push(row)
   const headers = rows.shift()?.map((header) => header.replace(/^\uFEFF/, ''))
   const required = ['email', 'name', 'programme', 'cohort']
-  if (!headers || required.some((header) => !headers.includes(header)) || new Set(headers).size !== headers.length) {
-    throw new Error('Use the template columns email, name, programme, cohort.')
+  if (headers?.length !== required.length || required.some((header) => !headers.includes(header)) || new Set(headers).size !== headers.length) {
+    throw new Error('Use only the four template columns email, name, programme, cohort.')
   }
   const seen = new Set(existing.map((learner) => learner.email?.toLowerCase()).filter(Boolean))
-  return rows.filter((values) => values.some(Boolean)).map((values, index) => {
+  return rows.flatMap((values, index) => {
+    if (!values.some(Boolean)) return []
     const learner = Object.fromEntries(headers.map((header, column) => [header, values[column] || '']))
     learner.email = learner.email.replace(/^mailto:/i, '').trim().toLowerCase()
     let issue = ''
     if (values.length !== headers.length) issue = 'Column count does not match the header'
     else if (required.some((field) => !learner[field])) issue = 'Required value missing'
-    else if (!/^[^\s@:,;<>]+@[^\s@:,;<>]+\.[^\s@:,;<>]+$/.test(learner.email)) issue = 'Invalid email'
+    else if (!validEmail(learner.email)) issue = 'Invalid email'
     else if (seen.has(learner.email)) issue = 'Duplicate email'
     if (!issue) seen.add(learner.email)
     return { learner, row: index + 2, issue }

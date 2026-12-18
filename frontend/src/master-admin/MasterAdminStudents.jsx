@@ -96,7 +96,7 @@ export default function MasterAdminStudents() {
       </section>
       <section className="jobs-panel">
         <h2>All learners</h2>
-        <p role="status">{matches.length} learners found</p>
+        <p role="status">{matches.length} learner{matches.length === 1 ? '' : 's'} found</p>
         {!matches.length && <p>{learners.length ? 'No learners match your filters.' : 'Learners imported through HiLabs HR will appear here.'}</p>}
         <ul className="application-list">{matches.map((learner) => <li key={learner.id}>
           <div className="hr-placement-copy"><strong>{learner.name}</strong><p>{learner.programme} · {learner.cohort}</p></div>

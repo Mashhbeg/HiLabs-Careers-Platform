@@ -1,3 +1,5 @@
+import PageHeading from './shared/PageHeading.jsx'
+import { validEmail, validPhone, phoneMessage } from './shared/contact.js'
 import { useEffect, useState } from 'react'
 import StudentHome from './student/StudentHome.jsx'
 import Field from './shared/Field.jsx'
@@ -101,7 +103,7 @@ function App() {
   const [completion, setCompletion] = useState(null)
   const [student, setStudent] = useState(null)
   const [photoUrl, setPhotoUrl] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(() => Boolean(sessionStorage.getItem('studentAccessToken')))
   const [saving, setSaving] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -128,7 +130,6 @@ function App() {
     if (!accessToken) return
 
     let active = true
-    setLoading(true)
     getCurrentUser(accessToken).then(async (user) => {
       if (!active) return
       setSessionRole(user?.role || null)
@@ -208,6 +209,7 @@ function App() {
       setCompletion(null)
       setStudent(session.user)
       setEtag(null)
+      setLoading(true)
       setAccessToken(session.accessToken)
     } catch (signInError) {
       setError(signInError.message || 'Could not sign in. Check your email and password.')
@@ -246,8 +248,8 @@ function App() {
   }
 
   const handleResendVerification = async (email) => {
-    if (!email.trim()) {
-      setError('Enter your email address first.')
+    if (!validEmail(email)) {
+      setError('Enter a valid email address first.')
       return
     }
     setAuthBusy(true)
@@ -293,6 +295,7 @@ function App() {
       setCompletion(null)
       setStudent(session.user)
       setEtag(null)
+      setLoading(true)
       setAccessToken(session.accessToken)
       setSessionRole('STUDENT')
     } catch (registrationError) {
@@ -312,6 +315,8 @@ function App() {
       return
     }
 
+    if (!validPhone(form.phone)) return setError(phoneMessage)
+    if (!validEmail(sessionUser?.email)) return setError('A valid account email is required. Please sign in again.')
     setSaving(true)
     try {
       const result = await updateStudentProfile(accessToken, etag, {
@@ -478,7 +483,7 @@ function App() {
     } catch { return <CompanyAccess /> }
     if (custom && !registration) return <CompanyOnboarding id={previewCompany} />
     if (!allowed) return <CompanyOnboarding id={member} company={previewCompany} />
-    return <CompanyJobs role={previewRole === 'recruiter' ? 'Company HR' : 'Company Admin'} preview previewCompany={previewCompany} registration={registration} />
+    return <CompanyJobs role={previewRole === 'recruiter' ? 'Company HR' : 'Company Admin'} preview previewCompany={previewCompany} registration={registration} memberId={member} />
   }
 
   if (!accessToken) {
@@ -573,7 +578,7 @@ function App() {
             review={page === 'apply'}
             jobId={recordId}
           /> : <section className="profile-card student-destination">
-            <h1>Account settings</h1>
+            <PageHeading>Account settings</PageHeading>
             <p>{sessionUser?.email}</p>
             <button className="button button-outline" type="button" onClick={handleSignOut}>Sign out</button>
             <a href="#overview">Back to overview</a>
@@ -581,7 +586,7 @@ function App() {
         </main> : <main id="profile" className="main-content student-profile">
           <div className="page-heading">
             <div>
-              <h1>{profileSection === 'education' ? 'Education & experience' : profileSection === 'projects' ? 'Projects & skills' : profileSection === 'resumes' ? 'Resume Library' : 'My profile'}</h1>
+              <PageHeading>{profileSection === 'education' ? 'Education & experience' : profileSection === 'projects' ? 'Projects & skills' : profileSection === 'resumes' ? 'Resume Library' : 'My profile'}</PageHeading>
               {profileSection !== 'resumes' && <p>{profileSection === 'education' ? 'Add your learning and work history in one place.' : profileSection === 'projects' ? 'Show the work you’ve built and the skills you bring.' : 'Tell your story. Give employers a clear view of what you can do.'}</p>}
             </div>
           </div>
@@ -644,7 +649,8 @@ function App() {
               <div className="field-grid">
                 <Field name="firstName" label="First name" value={form.firstName} onChange={updateField} required />
                 <Field name="lastName" label="Last name" value={form.lastName} onChange={updateField} required />
-                <Field name="phone" label="Phone" value={form.phone} onChange={updateField} required />
+                <label className="field"><span className="field-label">Account email *</span><input type="email" readOnly aria-required="true" value={sessionUser?.email ?? ''} /></label>
+                <Field name="phone" type="tel" label="Phone" value={form.phone} onChange={updateField} required />
                 <Field name="location" label="Location" value={form.location} onChange={updateField} required />
                 <Field name="headline" label="Headline" value={form.headline} onChange={updateField} required />
                 <Field name="dateOfBirth" label="Date of birth · optional" value={form.dateOfBirth} onChange={updateField} type="date" />

@@ -1,3 +1,4 @@
+import HiLabsHrCreatePartner from './HiLabsHrCreatePartner.jsx'
 import { useState } from 'react'
 
 import { registeredCompanies, reviewCompany } from '../company-onboarding/onboarding.js'
@@ -22,7 +23,7 @@ function readReviews() {
   }
 }
 
-export default function HiLabsHrCompanies({ showSample }) {
+export default function HiLabsHrCompanies({ showSample, creating, createHref }) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [selectedId, setSelectedId] = useState(null)
@@ -71,6 +72,8 @@ export default function HiLabsHrCompanies({ showSample }) {
     }
   }
 
+  if (creating) return <HiLabsHrCreatePartner samples={samples} backHref={showSample ? '?preview=hr&page=companies&sample=1' : '?preview=hr&page=companies'} />
+
   if (selected) return <>
     <button type="button" className="button job-save" onClick={() => setSelectedId(null)}>Back to companies</button>
     <section className="jobs-panel">
@@ -80,10 +83,12 @@ export default function HiLabsHrCompanies({ showSample }) {
         <div><h3>Location</h3><p>{selected.location}</p></div>
         <div><h3>Company contact</h3><p>{selected.contact}</p></div>
         <div><h3>Website</h3><p>{selected.website}</p></div>
+        {selected.phone && <div><h3>Administrator phone</h3><p>{selected.phone}</p></div>}
         <div><h3>Verification</h3><p>{selected.verification}</p></div>
       </div>
     </section>
-    <section className="jobs-panel"><h2>Hiring activity</h2><p>{selected.admin ? 'New registration' : `${selected.jobs} open jobs`}</p></section>
+    {selected.notes && <section className="jobs-panel"><h2>Verification notes</h2><p>{selected.notes}</p></section>}
+    <section className="jobs-panel"><h2>Hiring activity</h2><p>{selected.admin ? 'New registration' : `${selected.jobs} open job${selected.jobs === 1 ? '' : 's'}`}</p></section>
     {selected.status === 'In review' && <form className="jobs-panel company-editor" onSubmit={saveReview}>
       <h2>Company review</h2>
       <label className="company-check"><input type="checkbox" name="website" />Company website checked</label>
@@ -111,6 +116,7 @@ export default function HiLabsHrCompanies({ showSample }) {
   </>
 
   return <>
+    {createHref && <div className="job-actions"><a className="button job-action" href={createHref}>Create partner</a></div>}
     {!registered && <p role="alert">Could not read company registrations.</p>}
     {notice && <p role="status">{notice}</p>}
     <section className="jobs-panel company-fields talent-filters" aria-label="Filter partner companies">

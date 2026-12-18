@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   createStudentEducation,
   createStudentExperience,
@@ -66,28 +66,32 @@ export default function StudentEducationExperience({ accessToken, onRecordsChang
   const [showExperienceForm, setShowExperienceForm] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
 
-  const loadRecords = async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const [educationRows, experienceRows] = await Promise.all([
-        getStudentEducations(accessToken),
-        getStudentExperiences(accessToken),
-      ])
+  const fetchRecords = useCallback((signal) => {
+    return Promise.all([
+      getStudentEducations(accessToken),
+      getStudentExperiences(accessToken),
+    ]).then(([educationRows, experienceRows]) => {
+      if (signal?.aborted) return
       setEducations(educationRows)
       setExperiences(experienceRows)
-    } catch (requestError) {
-      setError(requestError.message || 'Could not load education and experience.')
-    } finally {
-      setLoading(false)
-    }
-  }
+    }).catch((requestError) => {
+      if (!signal?.aborted) setError(requestError.message || 'Could not load education and experience.')
+    }).finally(() => {
+      if (!signal?.aborted) setLoading(false)
+    })
+  }, [accessToken])
 
   useEffect(() => {
-    loadRecords()
-    // Load once for this authenticated student session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken])
+    const controller = new AbortController()
+    fetchRecords(controller.signal)
+    return () => controller.abort()
+  }, [fetchRecords])
+
+  function loadRecords() {
+    setLoading(true)
+    setError('')
+    return fetchRecords()
+  }
 
   const updateEducationField = (event) => {
     setEducationForm((current) => ({ ...current, [event.target.name]: event.target.value }))

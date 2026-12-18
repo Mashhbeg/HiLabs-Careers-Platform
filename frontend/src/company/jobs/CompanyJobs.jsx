@@ -1,10 +1,14 @@
+import PageHeading from '../../shared/PageHeading.jsx'
+import { previewCompanies } from '../previewCompanies.js'
 import { useEffect, useRef, useState } from 'react'
 import { getSkillsCatalog } from '../../services/studentProfile.js'
 import CompanyTalentSearch from '../talent/CompanyTalentSearch.jsx'
 import CompanyInterviews from '../interviews/CompanyInterviews.jsx'
 import CompanyApplicants from '../applicants/CompanyApplicants.jsx'
+import { addSampleApplicant, loadSamplePipeline } from '../applicants/companyApplicantPreview.js'
 import CompanyVerification from '../verification/CompanyVerification.jsx'
 import { workspaceKey } from '../../company-onboarding/onboarding.js'
+import RecruiterProfile from '../recruiters/RecruiterProfile.jsx'
 import CompanyRecruiters from '../recruiters/CompanyRecruiters.jsx'
 import './CompanyJobs.css'
 
@@ -96,9 +100,7 @@ function JobSkillField({ label, name, value, otherSkills, catalog, onChange }) {
   </div>
 }
 
-const pipeline = []
-
-function RecruiterOverview({ onReview, onPost }) {
+function RecruiterOverview({ pipeline, onReview, onPost }) {
   const metrics = [
     ['To review', pipeline.filter(({ review }) => ['Applied', 'Under review'].includes(review.stage)).length],
     ...['Shortlisted', 'Interview', 'Offered'].map((stage) => [stage, pipeline.filter(({ review }) => review.stage === stage).length]),
@@ -129,10 +131,19 @@ function RecruiterOverview({ onReview, onPost }) {
   </>
 }
 
-export default function CompanyJobs({ companyId, email, role, preview, previewCompany = 'primary', registration, accessToken, onSignOut }) {
+export default function CompanyJobs({ companyId, email, role, preview, previewCompany = 'primary', registration, memberId, accessToken, onSignOut }) {
   const storageKey = preview ? workspaceKey(previewCompany) : `hilabsCompanyJobs:${companyId}`
   const [jobs, setJobs] = useState(() => loadJobs(storageKey))
-  const [page, setPage] = useState(preview && role === 'Company Admin' && new URLSearchParams(window.location.search).get('page') === 'recruiters' ? 'recruiters' : 'overview')
+  const showProfile = preview && role === 'Company HR'
+  const [page, setPage] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get('page')
+    if (showProfile && requested === 'profile') return 'profile'
+    if (preview && role === 'Company Admin' && requested === 'recruiters') return 'recruiters'
+    if (preview && role === 'Company Admin' && registration?.activatedAt && requested === 'welcome') return 'welcome'
+    if (preview && requested === 'applicants') return 'applicants'
+    return 'overview'
+  })
+  const [startInvitation, setStartInvitation] = useState(false)
   const [filter, setFilter] = useState('All')
   const [draft, setDraft] = useState(blankJob)
   const [applicantJobId, setApplicantJobId] = useState(() => loadApplicantJobId(storageKey))
@@ -153,7 +164,14 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
     return () => { active = false }
   }, [accessToken, page, preview])
 
-  function navigate(nextPage) {
+  function navigate(nextPage, openInvitation = false) {
+    if (page === 'welcome') {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('page')
+      window.history.replaceState(window.history.state, '', url)
+      window.scrollTo(0, 0)
+    }
+    setStartInvitation(openInvitation)
     setError('')
     setNotice('')
     setPage(nextPage)
@@ -167,6 +185,20 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
   const publishedJobs = jobs.filter((job) => job.status === 'Published')
   const draftCount = jobs.filter((job) => job.status === 'Draft').length
   const applicantJob = publishedJobs.find((job) => job.id === applicantJobId) || publishedJobs[0]
+  const sampleStorageKey = `${storageKey}:sample-pipeline`
+  const pipeline = preview ? loadSamplePipeline(sampleStorageKey, publishedJobs) : []
+  const selectedApplicants = pipeline.filter(({ job }) => job.id === applicantJob?.id)
+
+  function addApplicantForPreview() {
+    setError('')
+    setNotice('')
+    try {
+      addSampleApplicant(sampleStorageKey, applicantJob)
+      setNotice('Sample applicant added.')
+    } catch {
+      setError('This browser couldn’t save the sample applicant.')
+    }
+  }
 
   function selectApplicantJob(job) {
     setApplicantJobId(job.id)
@@ -257,8 +289,7 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
           <select value={previewCompany} onChange={(event) => {
             window.location.search = `?preview=${previewRole}${event.target.value === 'secondary' ? '&company=secondary' : ''}`
           }}>
-            <option value="primary">Example Analytics</option>
-            <option value="secondary">Orbit Labs</option>
+            {previewCompanies.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>}
         <a className="company-exit" href="?preview=access&sample=1">Company access</a>
@@ -276,26 +307,42 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
           {preview && <button className={`nav-link ${page === 'talent' ? 'active' : ''}`} type="button" onClick={() => navigate('talent')} aria-current={page === 'talent' ? 'page' : undefined}>Talent search</button>}
           <button className={`nav-link ${page === 'applicants' ? 'active' : ''}`} type="button" onClick={() => openApplicants()} aria-current={page === 'applicants' ? 'page' : undefined}>Applicants</button>
           {preview && <button className={`nav-link ${page === 'interviews' ? 'active' : ''}`} type="button" onClick={() => navigate('interviews')} aria-current={page === 'interviews' ? 'page' : undefined}>Interviews</button>}
+          {showProfile && <button className={page === 'profile' ? 'nav-link active' : 'nav-link'} type="button" onClick={() => navigate('profile')} aria-current={page === 'profile' ? 'page' : undefined}>Recruiter profile</button>}
         </nav>
       </aside>
       <main className="main-content discover-jobs">
         <header className={`jobs-heading company-heading${canManageCompany ? '' : ' recruiter-heading'}`}>
           <span className="company-context">{role}</span>
-          <h1>{page === 'overview' ? (canManageCompany ? 'Hiring overview' : 'Recruiter overview') : page === 'verification' ? 'Company & verification' : page === 'recruiters' ? 'Recruiters & invitations' : page === 'editor' ? (draft.id ? 'Edit job' : 'Post a job') : page === 'preview' ? 'Preview listing' : page === 'published' ? 'Job details' : page === 'interviews' ? 'Interviews' : page === 'talent' ? 'Talent search' : page === 'applicants' ? 'Applicants' : 'Company jobs'}</h1>
-          <p>{page === 'overview' ? 'See what’s open and pick up where you left off.' : page === 'verification' ? 'Manage your company profile and review verification details.' : page === 'recruiters' ? 'Manage recruiter access for your company.' : page === 'list' ? 'Manage job drafts and published openings.' : page === 'interviews' ? 'Manage scheduling details for candidates at the interview stage.' : page === 'talent' ? 'Find learners by skill or programme.' : page === 'applicants' ? 'Review applications and manage hiring stages.' : 'Review the details students will see.'}</p>
+          <PageHeading>{page === 'welcome' ? `Welcome to ${registration.name}` : page === 'profile' ? 'Recruiter profile' : page === 'overview' ? (canManageCompany ? 'Hiring overview' : 'Recruiter overview') : page === 'verification' ? 'Company & verification' : page === 'recruiters' ? 'Recruiters & invitations' : page === 'editor' ? (draft.id ? 'Edit job' : 'Post a job') : page === 'preview' ? 'Preview listing' : page === 'published' ? 'Job details' : page === 'interviews' ? 'Interviews' : page === 'talent' ? 'Talent search' : page === 'applicants' ? 'Applicants' : 'Company jobs'}</PageHeading>
+          <p>{page === 'welcome' ? 'Your administrator account is active.' : page === 'profile' ? 'Update your contact details and review your company membership.' : page === 'overview' ? 'See what’s open and pick up where you left off.' : page === 'verification' ? 'Manage your company profile and review verification details.' : page === 'recruiters' ? 'Manage recruiter access for your company.' : page === 'list' ? 'Manage job drafts and published openings.' : page === 'interviews' ? 'Manage scheduling details for candidates at the interview stage.' : page === 'talent' ? 'Find learners by skill or programme.' : page === 'applicants' ? 'Review applications and manage hiring stages.' : 'Review the details students will see.'}</p>
         </header>
-        {page !== 'talent' && page !== 'interviews' && <p className="company-preview-note">{page === 'applicants'
+        {page !== 'talent' && page !== 'interviews' && page !== 'welcome' && <p className="company-preview-note">{page === 'applicants'
           ? 'Preview mode. Candidate updates and notes are saved in this browser.'
+          : page === 'profile' ? 'Profile changes are saved in this browser only.'
           : page === 'verification' ? 'Company settings are saved in this browser.'
           : page === 'recruiters' ? 'Invitation and approval changes are saved in this browser.'
           : 'Preview mode. Jobs are stored in this browser and aren’t listed for students yet.'}</p>}
         {error && <div className="inline-state state-error" role="alert">{error}</div>}
         {notice && <div className="inline-state state-success" role="status">{notice}</div>}
+        {page === 'profile' && showProfile && <RecruiterProfile
+          storageKey={storageKey}
+          memberId={memberId}
+          company={registration || previewCompanies.find(item => item.id === previewCompany)}
+        />}
         {page === 'talent' && preview && <CompanyTalentSearch />}
-        {page === 'interviews' && preview && <CompanyInterviews key={storageKey} pipeline={pipeline} storageKey={storageKey} onReview={openApplicants} />}
+        {page === 'interviews' && preview && <CompanyInterviews key={sampleStorageKey} pipeline={pipeline} storageKey={sampleStorageKey} onReview={openApplicants} />}
         {page === 'verification' && canManageCompany && <CompanyVerification storageKey={storageKey} preview={preview} previewCompany={previewCompany} registration={registration} />}
-        {page === 'recruiters' && canManageCompany && <CompanyRecruiters storageKey={storageKey} company={preview ? previewCompany : null} />}
-        {page === 'overview' && !canManageCompany && <RecruiterOverview onReview={openApplicants} onPost={() => openDraft()} />}
+        {page === 'recruiters' && canManageCompany && <CompanyRecruiters storageKey={storageKey} company={preview ? previewCompany : null} startInvitation={startInvitation} />}
+        {page === 'welcome' && <section className="jobs-panel">
+          <h2>Set up your hiring workspace</h2>
+          <div className="job-actions">
+            <button type="button" className="button job-action" onClick={() => navigate('verification')}>Review company details</button>
+            <button type="button" className="button job-save" onClick={() => navigate('recruiters', true)}>Invite a recruiter</button>
+            <button type="button" className="button job-save" onClick={() => openDraft()}>Create a job draft</button>
+            <button type="button" className="button job-save" onClick={() => navigate('overview')}>Go to Hiring overview</button>
+          </div>
+        </section>}
+        {page === 'overview' && !canManageCompany && <RecruiterOverview pipeline={pipeline} onReview={openApplicants} onPost={() => openDraft()} />}
         {page === 'overview' && canManageCompany && <>
           <div className="company-overview-grid">
             <section className="jobs-panel company-overview-metric">
@@ -396,7 +443,7 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
         </form>}
         {(page === 'preview' || page === 'published') && <section className="jobs-panel">
           <h2>{draft.title}</h2>
-          <p>{draft.location} · {draft.mode} · {draft.employmentType} · {draft.openings} openings</p>
+          <p>{draft.location} · {draft.mode} · {draft.employmentType} · {draft.openings} {Number(draft.openings) === 1 ? 'opening' : 'openings'}</p>
           {draft.visibleSalary && (draft.minSalary || draft.maxSalary) && <strong>{draft.currency} {[draft.minSalary, draft.maxSalary].filter(Boolean).join('–')} / {draft.period.toLowerCase()}</strong>}
           <p className="application-letter">{draft.description}</p>
           <p><strong>Required skills</strong> · {splitSkills(draft.skills).join(', ')}</p>
@@ -417,12 +464,13 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
             </select>
           </label>}
           <CompanyApplicants
-            key={`${applicantJob?.id ?? 'no-job'}:${applicantSlot}`}
+            key={`${applicantJob?.id ?? 'no-job'}:${applicantSlot}:${selectedApplicants.length}`}
             initialSlot={applicantSlot}
-            applicants={pipeline.filter(({ job }) => job.id === applicantJob?.id)}
+            applicants={selectedApplicants}
             job={applicantJob}
-            storageKey={storageKey}
+            storageKey={preview ? sampleStorageKey : storageKey}
             onBack={() => navigate('list')}
+            onAddSample={preview ? addApplicantForPreview : undefined}
           />
         </>}
       </main>

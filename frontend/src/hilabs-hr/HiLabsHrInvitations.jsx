@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { validEmail } from '../shared/contact.js'
 
 import { invitationKey as key, readInvitations, statusOf } from '../company-onboarding/onboarding.js'
 
@@ -28,12 +29,16 @@ export default function HiLabsHrInvitations() {
     const data = new FormData(event.currentTarget)
     const company = data.get('company').trim()
     const email = data.get('email').trim().toLowerCase()
-    if (!company || !/^[^\s@:,;<>]+@[^\s@:,;<>]+\.[^\s@:,;<>]+$/.test(email)) {
+    if (!company || !validEmail(email)) {
       setFeedback({ error: true, message: 'Enter a company name and valid contact email.' })
       return
     }
     try {
       const latest = readInvitations()
+      if (latest.some(entry => entry.source === 'hr' && (entry.email === email || entry.company.toLowerCase() === company.toLowerCase()))) {
+        setFeedback({ error: true, message: 'This partner already exists. Open Companies to view the registration.' })
+        return
+      }
       if (latest.some((entry) => entry.email === email && statusOf(entry) === 'Pending')) {
         setFeedback({ error: true, message: 'A pending invitation already exists for this email.' })
         return
@@ -63,14 +68,15 @@ export default function HiLabsHrInvitations() {
     }
   }
 
-  const visible = entries.filter((entry) => !filter || statusOf(entry) === filter)
+  const invitations = entries.filter(entry => entry.source !== 'hr')
+  const visible = invitations.filter((entry) => !filter || statusOf(entry) === filter)
   return <>
     {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
     {editing ? <form className="jobs-panel company-editor" onSubmit={create}>
       <h2>Invite a company</h2>
       <div className="company-fields">
         <label>Company name<input name="company" required maxLength={150} autoComplete="organization" /></label>
-        <label>Contact email<input type="email" name="email" required maxLength={254} autoComplete="email" /></label>
+        <label>Contact email *<input type="email" name="email" required maxLength={254} autoComplete="email" /></label>
         <label>Registration approval<select name="approval" defaultValue="review">
           <option value="review">Review after registration</option>
           <option value="pre-approved">Pre-approved</option>
@@ -91,7 +97,7 @@ export default function HiLabsHrInvitations() {
       </section>
       <section className="jobs-panel">
         <h2>Company invitations</h2>
-        {!visible.length && <p>{entries.length ? 'No invitations match this status.' : 'No company invitations yet.'}</p>}
+        {!visible.length && <p>{invitations.length ? 'No invitations match this status.' : 'No company invitations yet.'}</p>}
         <ul className="application-list">{visible.map((entry) => <li key={entry.id}>
           <div className="hr-placement-copy">
             <strong>{entry.company}</strong>

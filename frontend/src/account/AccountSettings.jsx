@@ -1,3 +1,4 @@
+import PageHeading from '../shared/PageHeading.jsx'
 import { useState } from 'react'
 import sharedBackground from '../assets/shared-background.png'
 
@@ -51,7 +52,7 @@ export default function AccountSettings({ showSample }) {
     </header>
     <main className="main-content discover-jobs">
       <header className="jobs-heading" style={{ background: `linear-gradient(90deg, #141629 10%, #141629df 38%, #14162914 80%), url("${sharedBackground}") right center / cover no-repeat` }}>
-        <span className="company-context">Account</span><h1>Account settings</h1>
+        <span className="company-context">Account</span><PageHeading>Account settings</PageHeading>
         <p>Manage your password, sessions, and app access.</p>
       </header>
       {message && <p role="status">{message}</p>}

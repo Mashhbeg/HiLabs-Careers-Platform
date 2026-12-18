@@ -1,9 +1,10 @@
+import PageHeading from '../shared/PageHeading.jsx'
 export default function StudentHome({ firstName, percentage, completion, loading, isPlacementReady, onProfileSection }) {
   const missing = completion?.sections?.find((section) => !section.complete)
   const nextSection = { experience: 'education', education: 'education', projects: 'projects', skills: 'projects', resume: 'resumes' }[missing?.key] || 'personal'
   return (
     <div className="student-home">
-      <h1>{firstName ? `Welcome back, ${firstName}` : 'Welcome'}</h1>
+      <PageHeading pageTitle="Student overview">{firstName ? `Welcome back, ${firstName}` : 'Welcome'}</PageHeading>
       <section className="student-home-hero" aria-labelledby="student-home-title">
         <div>
           <span className="student-home-kicker">Profile readiness</span>

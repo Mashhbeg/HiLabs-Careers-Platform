@@ -1,17 +1,15 @@
+import PageHeading from '../shared/PageHeading.jsx'
 import { registeredCompanies } from './onboarding.js'
 import sharedBackground from '../assets/shared-background.png'
 
-const memberships = [
-  { id: 'primary', name: 'Example Analytics', role: 'Company Admin', location: 'Lucknow', status: 'Active', destination: 'company' },
-  { id: 'secondary', name: 'Orbit Labs', role: 'Company HR', location: 'Bengaluru', status: 'Active', destination: 'recruiter' },
-]
+import { previewCompanies } from '../company/previewCompanies.js'
 
 export default function CompanyAccess({ showSample }) {
   let registered
   try {
     registered = registeredCompanies().filter(item => item.activatedAt).map(item => ({ ...item, role: 'Company Admin', destination: 'company' }))
   } catch { registered = [] }
-  const companies = showSample ? [...registered, ...memberships] : registered
+  const companies = showSample ? [...registered, ...previewCompanies] : registered
   return <div className="company-jobs student-workspace student-workspace-dark shared-account-workspace">
     <header className="topbar">
       <a className="student-brand" href={window.location.pathname}>
@@ -22,7 +20,7 @@ export default function CompanyAccess({ showSample }) {
     <main className="main-content discover-jobs">
       <header className="jobs-heading" style={{ background: `linear-gradient(90deg, #141629 10%, #141629df 38%, #14162914 80%), url("${sharedBackground}") right center / cover no-repeat` }}>
         <span className="company-context">Company</span>
-        <h1>Your company access</h1>
+        <PageHeading>Your company access</PageHeading>
         <p>Choose a company to open its workspace.</p>
       </header>
       <section className="company-editor" aria-label="Company memberships">
