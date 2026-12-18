@@ -1,3 +1,4 @@
+import PageHeading from '../shared/PageHeading.jsx'
 import HiLabsHrCompanies from '../hilabs-hr/HiLabsHrCompanies.jsx'
 import MasterAdminStaff from './MasterAdminStaff.jsx'
 import MasterAdminStudents from './MasterAdminStudents.jsx'
@@ -46,7 +47,7 @@ export default function MasterAdminOverview({ page, showSample }) {
       <main className="main-content discover-jobs">
         <header className="jobs-heading" style={{ background: `linear-gradient(90deg, #121725 10%, #121725df 38%, #12172514 80%), url("${governanceBackground}") right center / cover no-repeat` }}>
           <span className="company-context">Master Admin</span>
-          <h1>{title}</h1>
+          <PageHeading>{title}</PageHeading>
           <p>{description}</p>
         </header>
         {selected === 'overview' && <>

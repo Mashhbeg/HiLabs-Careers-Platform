@@ -1,3 +1,4 @@
+import PageHeading from '../shared/PageHeading.jsx'
 import { useState } from 'react'
 import sharedBackground from '../assets/shared-background.png'
 
@@ -14,7 +15,7 @@ export default function ConnectApp() {
     <main className="main-content discover-jobs">
       <header className="jobs-heading" style={{ background: `linear-gradient(90deg, #141629 10%, #141629df 38%, #14162914 80%), url("${sharedBackground}") right center / cover no-repeat` }}>
         <span className="company-context">Connect an app</span>
-        <h1>Connect Research Assistant</h1>
+        <PageHeading>Connect Research Assistant</PageHeading>
         <p>Review the app and the access it is requesting.</p>
       </header>
       {decision ? <section className="jobs-panel" aria-live="polite">

@@ -38,7 +38,7 @@ export default function HiLabsHrImports() {
       }))
       localStorage.setItem(learnerStorageKey, JSON.stringify([...existing, ...added]))
       setRows(null)
-      setNotice(`${added.length} learners imported. ${valid.length - added.length} existing emails skipped.`)
+      setNotice(`${added.length} learner${added.length === 1 ? '' : 's'} imported. ${valid.length - added.length} existing email${valid.length - added.length === 1 ? '' : 's'} skipped.`)
     } catch {
       setError('Could not save the import. Check browser storage and try again.')
     }
@@ -56,12 +56,12 @@ export default function HiLabsHrImports() {
     {notice && <section className="jobs-panel"><p role="status">{notice}</p><a className="jobs-back" href="?preview=hr&page=students">Open Student directory</a></section>}
     {rows && <section className="jobs-panel">
       <h2>Review import</h2>
-      <p role="status">{valid.length} ready to import · {rows.length - valid.length} rows need attention</p>
+      <p role="status">{valid.length} ready to import · {rows.length - valid.length} {rows.length - valid.length === 1 ? 'row needs' : 'rows need'} attention</p>
       <ul className="application-list">{rows.map(({ learner, row, issue }) => <li key={row}>
         <div className="hr-placement-copy"><strong>Row {row} · {learner.name || 'Missing name'}</strong><p>{learner.email}</p><p>{learner.programme} · {learner.cohort}</p><p>{issue || 'Ready to import'}</p></div>
       </li>)}</ul>
       <div className="job-actions">
-        <button className="button job-action" type="button" disabled={!valid.length} onClick={confirm}>Import {valid.length} valid learners</button>
+        <button className="button job-action" type="button" disabled={!valid.length} onClick={confirm}>Import {valid.length} valid learner{valid.length === 1 ? '' : 's'}</button>
         <button className="button job-save" type="button" onClick={() => setRows(null)}>Cancel</button>
       </div>
     </section>}

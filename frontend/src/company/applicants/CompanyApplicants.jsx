@@ -6,7 +6,7 @@ function dateLabel(date) {
   return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(date))
 }
 
-export default function CompanyApplicants({ job, storageKey, applicants, initialSlot, onBack }) {
+export default function CompanyApplicants({ job, storageKey, applicants, initialSlot, onBack, onAddSample }) {
   const [records, setRecords] = useState(() => applicants.map(({ review }) => review))
   const [selected, setSelected] = useState(initialSlot ?? null)
   const key = getApplicantReviewKey(storageKey, job?.id, selected)
@@ -142,7 +142,12 @@ export default function CompanyApplicants({ job, storageKey, applicants, initial
             </div>
           </li>
         })}</ul>
-      ) : <p>No applications for this opening yet.</p>}
+      ) : <>
+        <p>No applications for this opening yet.</p>
+        {onAddSample && <div className="job-actions">
+          <button className="button job-action" type="button" onClick={onAddSample}>Add sample applicant</button>
+        </div>}
+      </>}
       {stageFilter !== 'All stages' && !records.some((entry) => entry?.stage === stageFilter) && <p>No applicants in this stage.</p>}
     </section>
     {feedback}

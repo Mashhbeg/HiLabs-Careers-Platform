@@ -1,3 +1,5 @@
+import PageHeading from '../shared/PageHeading.jsx'
+import { validEmail } from '../shared/contact.js'
 import { useEffect, useState } from 'react'
 import { getPrograms, addStudentAllowlistEntry, requestStudentRegistration } from '../services/studentProfile.js'
 
@@ -16,6 +18,7 @@ export default function StaffAccessPanel({ accessToken, user, onSignOut }) {
 
   const submit = async (event) => {
     event.preventDefault()
+    if (!validEmail(form.email)) return setError('Enter a valid student email address.')
     setBusy(true)
     setError('')
     setNotice('')
@@ -44,12 +47,12 @@ export default function StaffAccessPanel({ accessToken, user, onSignOut }) {
       <a className="brand signin-brand" href="#staff-access" aria-label="HiLabs Careers">Hi<span>Labs</span></a>
       <section className="signin-card staff-access-card">
         <div className="page-kicker">AUTHORIZED HI LABS ACCESS</div>
-        <h1>Student access &amp; onboarding</h1>
+        <PageHeading>Student access &amp; onboarding</PageHeading>
         <p className="signin-intro">Signed in as {user?.email} · {user?.role}. Approve the student’s email first; we’ll then request their one-time registration link.</p>
         {error && <div className="inline-state state-error" role="alert">{error}</div>}
         {notice && <div className="inline-state state-success" role="status">{notice}</div>}
         <form className="signin-form" onSubmit={submit}>
-          <label className="field" htmlFor="access-email"><span className="field-label">Student email</span><input id="access-email" name="email" type="email" value={form.email} onChange={update} required /></label>
+          <label className="field" htmlFor="access-email"><span className="field-label">Student email *</span><input id="access-email" name="email" type="email" value={form.email} onChange={update} required /></label>
           <div className="field-grid">
             <label className="field" htmlFor="access-first"><span className="field-label">First name</span><input id="access-first" name="firstName" value={form.firstName} onChange={update} required /></label>
             <label className="field" htmlFor="access-last"><span className="field-label">Last name</span><input id="access-last" name="lastName" value={form.lastName} onChange={update} required /></label>

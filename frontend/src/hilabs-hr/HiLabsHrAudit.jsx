@@ -1,18 +1,21 @@
 import { useState } from 'react'
+import { loadImportedLearners } from './hrLearnerImport.js'
 import { readOverrideRequests } from '../master-admin/adminOverrideRequests.js'
 
 function readActivity() {
   const invitations = JSON.parse(localStorage.getItem('hilabs:hr:company-invitations') || '[]')
   const reviews = JSON.parse(localStorage.getItem('hilabs:hr:sample-company-reviews') || '{}')
   const programmes = JSON.parse(localStorage.getItem('hilabs:hr:programmes') || '[]')
-  const learners = JSON.parse(localStorage.getItem('hilabs:hr:imported-learners') || '[]')
+  const learners = loadImportedLearners()
   return [
     ...readOverrideRequests().map((entry) => ({ id: entry.id, type: 'Override', action: 'Override request recorded', target: entry.targetId, date: entry.date, detail: entry.reason })),
     ...invitations.flatMap((entry) => [
-      { id: entry.id, type: 'Company invitation', action: 'Invitation created', target: entry.company, date: entry.createdAt, detail: entry.email },
-      ...(entry.registration ? [{ id: entry.id + '-registration', type: 'Company invitation', action: 'Company registered', target: entry.company, date: entry.registration.date, detail: entry.email }] : []),
+      entry.source === 'hr'
+        ? { id: entry.id, type: 'Company review', action: 'Partner created', target: entry.company, date: entry.createdAt, detail: entry.email + ' - ' + entry.registration.notes }
+        : { id: entry.id, type: 'Company invitation', action: 'Invitation created', target: entry.company, date: entry.createdAt, detail: entry.email },
+      ...(entry.registration && entry.source !== 'hr' ? [{ id: entry.id + '-registration', type: 'Company invitation', action: 'Company registered', target: entry.company, date: entry.registration.date, detail: entry.email }] : []),
       ...(entry.review ? [{ id: entry.id + '-review', type: 'Company review', action: entry.review.status === 'Active' ? 'Company approved' : 'Company rejected', target: entry.company, date: entry.review.date, detail: entry.review.reason }] : []),
-      ...(entry.activatedAt ? [{ id: entry.id + '-activation', type: 'Company invitation', action: 'Administrator activated', target: entry.company, date: entry.activatedAt, detail: entry.email }] : []),
+      ...(entry.activatedAt ? [{ id: entry.id + '-activation', type: entry.source === 'hr' ? 'Company review' : 'Company invitation', action: 'Administrator activated', target: entry.company, date: entry.activatedAt, detail: entry.email }] : []),
       ...(entry.revokedAt ? [{ id: entry.id + '-revoked', type: 'Company invitation', action: 'Invitation revoked', target: entry.company, date: entry.revokedAt, detail: entry.email }] : []),
     ]),
     ...Object.entries(reviews).map(([id, review]) => ({ id, type: 'Company review', action: review.status === 'Active' ? 'Company approved' : 'Company rejected', target: id, date: review.date, detail: review.reason })),
@@ -54,7 +57,7 @@ export default function HiLabsHrAudit() {
     {(error || invalidRange) && <p role="alert">{error || 'Choose an end date on or after the start date.'}</p>}
     {!error && !invalidRange && <section className="jobs-panel">
       <h2>Audit records</h2>
-      <p role="status">{results.length} records found</p>
+      <p role="status">{results.length} {results.length === 1 ? 'record' : 'records'} found</p>
       {!results.length && <p>No activity matches these filters.</p>}
       <ul className="application-list">{results.map((entry) => <li key={entry.type + entry.id}>
         <div className="hr-placement-copy">

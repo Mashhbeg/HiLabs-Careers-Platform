@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { validEmail, validPhone, phoneMessage } from '../shared/contact.js'
 
 const storageKey = 'hilabs:admin:staff'
 
@@ -39,13 +40,15 @@ export default function MasterAdminStaff() {
       const latest = readStaff()
       const name = fields.get('name').trim()
       const email = fields.get('email').trim().toLowerCase()
+      const phone = fields.get('phone').trim()
       const companies = [...new Set(fields.get('companies').split(',').map((name) => name.trim()).filter(Boolean))]
-      if (!name || !/^[^\s@:,;<>]+@[^\s@:,;<>]+\.[^\s@:,;<>]+$/.test(email)) throw new Error('Enter a name and valid email.')
+      if (!name || !validEmail(email)) throw new Error('Enter a name and valid email.')
+      if (!validPhone(phone)) throw new Error(phoneMessage)
       if (latest.some((entry) => entry.email === email && entry.id !== editing?.id)) throw new Error('A staff record already uses this email.')
       if (editing && !latest.some((entry) => entry.id === editing.id)) throw new Error('This staff record is unavailable. Reopen the list.')
       const conflicting = latest.find((entry) => entry.id !== editing?.id && entry.status !== 'Inactive' && entry.companies.some((company) => companies.some((name) => name.toLowerCase() === company.toLowerCase())))
       if (conflicting) throw new Error(`A company is already assigned to ${conflicting.name}. Update that assignment first.`)
-      const record = { ...(editing || {}), id: editing?.id || crypto.randomUUID(), name, email, companies, status: editing?.status || 'Pending activation' }
+      const record = { ...(editing || {}), id: editing?.id || crypto.randomUUID(), name, email, phone, companies, status: editing?.status || 'Pending activation' }
       save(editing ? latest.map((entry) => entry.id === record.id ? record : entry) : [...latest, record], editing ? 'Staff details saved.' : 'Staff record created. Activation email delivery will be available after backend integration.')
     } catch (error) {
       setFeedback({ error: true, message: error.message })
@@ -96,7 +99,8 @@ export default function MasterAdminStaff() {
       <h2>{editing ? 'Edit staff' : 'Add HiLabs HR'}</h2>
       <div className="company-fields">
         <label>Name<input name="name" required maxLength={100} defaultValue={editing?.name} autoComplete="name" /></label>
-        <label>Email<input name="email" type="email" required maxLength={254} defaultValue={editing?.email} autoComplete="email" /></label>
+        <label>Email *<input name="email" type="email" required maxLength={254} defaultValue={editing?.email} autoComplete="email" /></label>
+        <label>Phone *<input name="phone" type="tel" required maxLength={25} defaultValue={editing?.phone} autoComplete="tel" /></label>
       </div>
       <label>Assigned companies<input name="companies" maxLength={1000} defaultValue={editing?.companies.join(', ')} aria-describedby="staff-companies-help" /></label>
       <p id="staff-companies-help">Separate company names with commas. Each company has one assigned HR owner.</p>
@@ -116,7 +120,7 @@ export default function MasterAdminStaff() {
       <section className="jobs-panel talent-filters"><label>Search staff<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or email" /></label></section>
       <section className="jobs-panel">
         <h2>HiLabs HR staff</h2>
-        <p role="status">{visible.length} staff records</p>
+        <p role="status">{visible.length} staff record{visible.length === 1 ? '' : 's'}</p>
         {!visible.length && <p>{staff.length ? 'No staff match your search.' : 'Add your first staff record to get started.'}</p>}
         <ul className="application-list">{visible.map((entry) => <li key={entry.id}>
           <div className="hr-placement-copy"><strong>{entry.name}</strong><p>{entry.email}</p><p>{entry.companies.join(', ') || 'No assigned companies'}</p></div>

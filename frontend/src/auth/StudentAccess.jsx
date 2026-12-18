@@ -1,3 +1,5 @@
+import PageHeading from '../shared/PageHeading.jsx'
+import { validEmail } from '../shared/contact.js'
 import { useState } from 'react'
 
 const accessCopy = {
@@ -23,6 +25,8 @@ export default function StudentAccess({ view, onViewChange, onSignIn, onRequestA
   const submit = async (event) => {
     event.preventDefault()
     setFormError('')
+    if (view === 'register' && !validEmail(registration?.email)) return setFormError('Request a new registration link with a valid email address.')
+    if (['signin', 'request', 'forgot'].includes(view) && !validEmail(email)) return setFormError('Enter a valid email address.')
     if (view === 'signin') return onSignIn(email, password)
     if (view === 'request') return onRequestAccess(email)
     if (view === 'forgot') return onRequestPasswordReset(email)
@@ -59,7 +63,7 @@ export default function StudentAccess({ view, onViewChange, onSignIn, onRequestA
       </header>
       <main className="student-access-main">
         <div className="student-access-content">
-          <h1>{title}</h1>
+          <PageHeading>{title}</PageHeading>
           <div className="student-access-layout">
             <section className="signin-card" aria-labelledby="account-access-heading">
               <h2 id="account-access-heading">Account access</h2>
@@ -75,7 +79,7 @@ export default function StudentAccess({ view, onViewChange, onSignIn, onRequestA
                   <label className="field" htmlFor="student-last-name"><span className="field-label">Last name</span><input id="student-last-name" value={registrationLastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" required /></label>
                 </>}
                 {view !== 'reset' && <label className="field" htmlFor="student-email">
-                  <span className="field-label">Email</span>
+                  <span className="field-label">Email *</span>
                   <input id="student-email" type="email" autoComplete="username" value={view === 'register' ? registration?.email ?? '' : email} onChange={(event) => setEmail(event.target.value)} readOnly={view === 'register'} required />
                 </label>}
                 {view === 'signin' && <label className="field" htmlFor="student-password">

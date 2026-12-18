@@ -78,7 +78,7 @@ export default function HiLabsHrProgrammes() {
     </section>
     <section className="jobs-panel">
       <h2>Programme catalogue</h2>
-      <p role="status">{programmes.length ? `${matches.length} programmes found` : 'No programmes yet. Create your first programme to get started.'}</p>
+      <p role="status">{programmes.length ? `${matches.length} programme${matches.length === 1 ? '' : 's'} found` : 'No programmes yet. Create your first programme to get started.'}</p>
       <ul className="application-list">{matches.map((programme) => <li key={programme.id}>
         <div className="hr-placement-copy"><strong>{programme.name}</strong><p>{programme.code} · {programme.status}</p><p>{programme.cohorts || 'No cohort labels added'}</p></div>
         <button className="button job-save" type="button" onClick={() => openEditor(programme)} aria-label={`Edit ${programme.name}`}>Edit programme</button>

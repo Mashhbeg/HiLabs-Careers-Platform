@@ -325,7 +325,7 @@ export default function StudentProjectsSkills({ accessToken, onRecordsChanged })
       </section>
 
       <section className="profile-card record-section">
-        <div className="card-heading"><div><h2>Skills</h2><p>{selectedSkills.length} skills added · Add skills that describe your strengths.</p></div></div>
+        <div className="card-heading"><div><h2>Skills</h2><p>{selectedSkills.length} skill{selectedSkills.length === 1 ? '' : 's'} added · Add skills that describe your strengths.</p></div></div>
         <div className="selected-skill-list" aria-label="Selected skills">
           {selectedSkills.map((skill) => {
             const id = skill.skillId || skill.id

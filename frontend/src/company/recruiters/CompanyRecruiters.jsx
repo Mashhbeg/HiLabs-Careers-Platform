@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { validEmail } from '../../shared/contact.js'
 
 const filters = ['Members', 'Requests', 'Invitations']
 
@@ -15,11 +16,11 @@ function statusOf(entry) {
   return entry.status === 'Pending' && entry.expiresAt <= Date.now() ? 'Expired' : entry.status
 }
 
-export default function CompanyRecruiters({ storageKey, company }) {
+export default function CompanyRecruiters({ storageKey, company, startInvitation = false }) {
   const key = `${storageKey}:recruiters`
   const [entries, setEntries] = useState(() => readEntries(key))
   const [filter, setFilter] = useState('Members')
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(startInvitation)
   const [email, setEmail] = useState('')
   const [preApproved, setPreApproved] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -39,6 +40,7 @@ export default function CompanyRecruiters({ storageKey, company }) {
   function createInvitation(event) {
     event.preventDefault()
     const address = email.trim().toLowerCase()
+    if (!validEmail(address)) return setFeedback({ error: true, text: 'Enter a valid recruiter email address.' })
     const current = readEntries(key)
     if (current.some((entry) => entry.email === address && ['Pending', 'Awaiting approval', 'Active'].includes(statusOf(entry)))) {
       setFeedback({ error: true, text: 'This email already has access or an open invitation.' })
@@ -79,7 +81,7 @@ export default function CompanyRecruiters({ storageKey, company }) {
     <section className="jobs-panel">
       <h2>Invite a recruiter</h2>
       <div className="company-fields">
-        <label>Recruiter email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+        <label>Recruiter email *<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
         <div><strong>Role</strong><p>Company HR</p></div>
       </div>
       <fieldset className="recruiter-approval">
