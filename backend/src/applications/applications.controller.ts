@@ -55,6 +55,53 @@ export class ApplicationsController {
     const result = await this.applications.transition(req.user!, companyId, id, etag, body); res.setHeader('ETag',result.etag); return {data:result.data};
   }
 
+  @Get('companies/:companyId/applications/:applicationId/interview')
+  @Roles('COMPANY_USER')
+  async getInterview(@Req() req: AuthRequest, @Param('companyId') companyId: string, @Param('applicationId') id: string, @Res({passthrough:true}) res: Response) {
+    const result = await this.applications.getInterview(req.user!, companyId, id);
+    res.setHeader('ETag', result.etag);
+    return { data: result.data };
+  }
+
+  @Put('companies/:companyId/applications/:applicationId/interview')
+  @Roles('COMPANY_USER')
+  async saveInterview(@Req() req: AuthRequest, @Param('companyId') companyId: string, @Param('applicationId') id: string, @Headers('if-match') etag: string | undefined, @Body() body: unknown, @Res({passthrough:true}) res: Response) {
+    const result = await this.applications.saveInterview(req.user!, companyId, id, etag, body);
+    res.setHeader('ETag', result.etag);
+    return { data: result.data };
+  }
+
+  @Get('students/me/interviews')
+  @Roles('STUDENT')
+  listInterviews(@Req() req: AuthRequest) {
+    return this.applications.listStudentInterviews(req.user!);
+  }
+
+  @Get('companies/:companyId/applications/:applicationId/offer')
+  @Roles('COMPANY_USER')
+  getCompanyOffer(@Req() req: AuthRequest, @Param('companyId') companyId: string, @Param('applicationId') id: string) {
+    return this.applications.getOffer(req.user!, id, companyId);
+  }
+
+  @Post('companies/:companyId/applications/:applicationId/offer')
+  @Roles('COMPANY_USER')
+  sendOffer(@Req() req: AuthRequest, @Param('companyId') companyId: string, @Param('applicationId') id: string, @Headers('if-match') etag: string | undefined, @Body() body: unknown) {
+    return this.applications.sendOffer(req.user!, companyId, id, etag, body);
+  }
+
+  @Get('applications/:applicationId/offer')
+  @Roles('STUDENT')
+  getStudentOffer(@Req() req: AuthRequest, @Param('applicationId') id: string) {
+    return this.applications.getOffer(req.user!, id);
+  }
+
+  @Post('applications/:applicationId/offer/response')
+  @Roles('STUDENT')
+  @HttpCode(200)
+  respondToOffer(@Req() req: AuthRequest, @Param('applicationId') id: string, @Headers('if-match') etag: string | undefined, @Body() body: unknown) {
+    return this.applications.respondToOffer(req.user!, id, etag, body);
+  }
+
   @Get('companies/:companyId/applications/:applicationId/notes')
   @Roles('COMPANY_USER')
   listNotes(@Req() req: AuthRequest, @Param('companyId') companyId: string, @Param('applicationId') id: string) { return this.applications.listNotes(req.user!, companyId, id); }

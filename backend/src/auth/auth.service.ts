@@ -335,7 +335,7 @@ export class AuthService {
 
   // REFRESH ACCESS TOKEN: ROTATE REFRESH TOKEN
 
-  async refresh(refreshToken: string, response: any) {
+  async refresh(refreshToken: string, response: any, expectedUserId?: string) {
     if (!refreshToken) {
       throw new UnauthorizedException('Refresh token is missing');
     }
@@ -355,6 +355,9 @@ export class AuthService {
     }
 
     const session = sessionResult.rows[0];
+    if (expectedUserId !== undefined && session.user_id !== expectedUserId) {
+      throw new UnauthorizedException('This refresh session belongs to a different account');
+    }
 
     // Reuse detection: revoke active sessions in this token family.
     if (session.revoked_at) {

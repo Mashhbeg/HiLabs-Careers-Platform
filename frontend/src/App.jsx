@@ -10,6 +10,8 @@ import StudentProjectsSkills from './student/StudentProjectsSkills.jsx'
 import StudentResumeLibrary from './student/StudentResumeLibrary.jsx'
 import StudentDiscoverJobs from './student/StudentDiscoverJobs.jsx'
 import StudentApplications from './student/StudentApplications.jsx'
+import LiveStudentApplications from './student/LiveStudentApplications.jsx'
+import LiveStudentInterviews from './student/LiveStudentInterviews.jsx'
 import CompanyJobs from './company/jobs/CompanyJobs.jsx'
 import CompanyAccess from './company-onboarding/CompanyAccess.jsx'
 import ConnectApp from './account/ConnectApp.jsx'
@@ -569,9 +571,17 @@ function App() {
           /> : (studentPage === 'jobs' || studentPage === 'saved-jobs') ? <StudentDiscoverJobs
             key={sessionUser?.id}
             studentId={sessionUser?.id}
+            accessToken={accessToken}
             savedOnly={studentPage === 'saved-jobs'}
             jobId={recordId}
-          /> : ['applications', 'interviews', 'notifications'].includes(studentPage) ? <StudentApplications
+          /> : studentPage === 'applications' ? <LiveStudentApplications
+            key={`${sessionUser?.id}:${page}:${recordId}`}
+            accessToken={accessToken}
+            review={page === 'apply'}
+            recordId={recordId}
+            onOpenResumeLibrary={() => setProfileSection('resumes')}
+          /> : studentPage === 'interviews' ? <LiveStudentInterviews key={sessionUser?.id} accessToken={accessToken} />
+            : studentPage === 'notifications' ? <StudentApplications
             key={sessionUser?.id}
             studentId={sessionUser?.id}
             destination={studentPage}

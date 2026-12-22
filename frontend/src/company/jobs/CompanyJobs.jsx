@@ -1,10 +1,12 @@
 import PageHeading from '../../shared/PageHeading.jsx'
 import { previewCompanies } from '../previewCompanies.js'
 import { useEffect, useRef, useState } from 'react'
-import { getSkillsCatalog } from '../../services/studentProfile.js'
+import { getPrograms, getSkillsCatalog } from '../../services/studentProfile.js'
+import { getCompanyJobs, jobRequestBody, publishCompanyJob, saveCompanyJob } from '../../services/jobs.js'
 import CompanyTalentSearch from '../talent/CompanyTalentSearch.jsx'
 import CompanyInterviews from '../interviews/CompanyInterviews.jsx'
 import CompanyApplicants from '../applicants/CompanyApplicants.jsx'
+import LiveCompanyApplicants from '../applicants/LiveCompanyApplicants.jsx'
 import { addSampleApplicant, loadSamplePipeline } from '../applicants/companyApplicantPreview.js'
 import CompanyVerification from '../verification/CompanyVerification.jsx'
 import { workspaceKey } from '../../company-onboarding/onboarding.js'
@@ -133,7 +135,11 @@ function RecruiterOverview({ pipeline, onReview, onPost }) {
 
 export default function CompanyJobs({ companyId, email, role, preview, previewCompany = 'primary', registration, memberId, accessToken, onSignOut }) {
   const storageKey = preview ? workspaceKey(previewCompany) : `hilabsCompanyJobs:${companyId}`
-  const [jobs, setJobs] = useState(() => loadJobs(storageKey))
+  const [jobs, setJobs] = useState(() => preview ? loadJobs(storageKey) : [])
+  const [jobListState, setJobListState] = useState(preview ? 'ready' : 'loading')
+  const [jobListError, setJobListError] = useState('')
+  const [jobListAttempt, setJobListAttempt] = useState(0)
+  const [savingJob, setSavingJob] = useState(false)
   const showProfile = preview && role === 'Company HR'
   const [page, setPage] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('page')
@@ -150,16 +156,39 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
   const [applicantSlot, setApplicantSlot] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [catalog, setCatalog] = useState(preview ? previewSkills : [])
+  const [catalog, setCatalog] = useState([])
+  const [programs, setPrograms] = useState([])
+  const [editorLoadError, setEditorLoadError] = useState('')
   const editor = useRef(null)
+  const saveInProgress = useRef(false)
+  const createAttempt = useRef(null)
+
+  useEffect(() => {
+    if (preview || !accessToken) return
+    let active = true
+    getCompanyJobs(accessToken, companyId).then((records) => {
+      if (!active) return
+      setJobs(records)
+      setJobListState('ready')
+    }).catch((error) => {
+      if (!active) return
+      setJobListError(error.message)
+      setJobListState('error')
+    })
+    return () => { active = false }
+  }, [accessToken, companyId, preview, jobListAttempt])
 
   useEffect(() => {
     if (preview || !accessToken || page !== 'editor') return
     let active = true
-    getSkillsCatalog(accessToken).then((skills) => {
-      if (active) setCatalog([...new Set(skills.map((skill) => skill.name).filter((name) => name && !/^Postman Test Skill\b/i.test(name)))])
-    }).catch(() => {
-      if (active) setCatalog([])
+    Promise.all([getSkillsCatalog(accessToken), getPrograms()]).then(([skills, programmes]) => {
+      if (active) {
+        setCatalog(skills)
+        setPrograms(programmes)
+        setEditorLoadError('')
+      }
+    }).catch((error) => {
+      if (active) setEditorLoadError(error.message)
     })
     return () => { active = false }
   }, [accessToken, page, preview])
@@ -178,6 +207,7 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
   }
 
   function openDraft(job = blankJob) {
+    createAttempt.current = null
     setDraft(job)
     navigate('editor')
   }
@@ -223,7 +253,43 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
   function updateDraftField(name, value) {
     setDraft((current) => ({ ...current, [name]: value }))
   }
-  function saveJob(status) {
+  async function saveJob(status) {
+    if (!preview) {
+      if (saveInProgress.current || jobListState === 'loading') return
+      saveInProgress.current = true
+      setSavingJob(true)
+      setError('')
+      try {
+        const body = jobRequestBody(draft, catalog)
+        const payload = JSON.stringify(body)
+        if (!draft.id && createAttempt.current?.payload !== payload) {
+          createAttempt.current = { payload, key: crypto.randomUUID() }
+        }
+        let saved = await saveCompanyJob(accessToken, companyId, draft, body, createAttempt.current?.key)
+        setDraft(saved)
+        setJobs(current => [saved, ...current.filter(job => job.id !== saved.id)])
+        createAttempt.current = null
+        if (status === 'Published') {
+          try {
+            saved = await publishCompanyJob(accessToken, companyId, saved.id)
+          } catch (error) {
+            setError(`Draft saved. Publishing failed. ${error.message}`)
+            return
+          }
+          setDraft(saved)
+          setJobs(current => [saved, ...current.filter(job => job.id !== saved.id)])
+        }
+        setFilter(status)
+        navigate('list')
+        setNotice(status === 'Draft' ? 'Draft saved.' : 'Job published.')
+      } catch (error) {
+        setError(error.status === 412 ? 'This job changed in another session. Refresh before editing it again.' : error.message)
+      } finally {
+        saveInProgress.current = false
+        setSavingJob(false)
+      }
+      return
+    }
     const job = {
       ...draft, title: draft.title.trim(), skills: splitSkills(draft.skills).join(', '),
       preferredSkills: splitSkills(draft.preferredSkills).join(', '), id: draft.id || crypto.randomUUID(), status,
@@ -270,6 +336,7 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
   const jobsActive = ['list', 'editor', 'preview', 'published'].includes(page)
   const canManageCompany = role === 'Company Admin'
   const previewRole = canManageCompany ? 'company' : 'recruiter'
+  const skillNames = preview ? previewSkills : [...new Set(catalog.map(skill => skill.name).filter(name => name && !/^Postman Test Skill\b/i.test(name)))]
 
   function openJob(job) {
     if (job.status === 'Draft') openDraft(job)
@@ -316,7 +383,7 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
           <PageHeading>{page === 'welcome' ? `Welcome to ${registration.name}` : page === 'profile' ? 'Recruiter profile' : page === 'overview' ? (canManageCompany ? 'Hiring overview' : 'Recruiter overview') : page === 'verification' ? 'Company & verification' : page === 'recruiters' ? 'Recruiters & invitations' : page === 'editor' ? (draft.id ? 'Edit job' : 'Post a job') : page === 'preview' ? 'Preview listing' : page === 'published' ? 'Job details' : page === 'interviews' ? 'Interviews' : page === 'talent' ? 'Talent search' : page === 'applicants' ? 'Applicants' : 'Company jobs'}</PageHeading>
           <p>{page === 'welcome' ? 'Your administrator account is active.' : page === 'profile' ? 'Update your contact details and review your company membership.' : page === 'overview' ? 'See what’s open and pick up where you left off.' : page === 'verification' ? 'Manage your company profile and review verification details.' : page === 'recruiters' ? 'Manage recruiter access for your company.' : page === 'list' ? 'Manage job drafts and published openings.' : page === 'interviews' ? 'Manage scheduling details for candidates at the interview stage.' : page === 'talent' ? 'Find learners by skill or programme.' : page === 'applicants' ? 'Review applications and manage hiring stages.' : 'Review the details students will see.'}</p>
         </header>
-        {page !== 'talent' && page !== 'interviews' && page !== 'welcome' && <p className="company-preview-note">{page === 'applicants'
+        {preview && page !== 'talent' && page !== 'interviews' && page !== 'welcome' && <p className="company-preview-note">{page === 'applicants'
           ? 'Preview mode. Candidate updates and notes are saved in this browser.'
           : page === 'profile' ? 'Profile changes are saved in this browser only.'
           : page === 'verification' ? 'Company settings are saved in this browser.'
@@ -324,6 +391,14 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
           : 'Preview mode. Jobs are stored in this browser and aren’t listed for students yet.'}</p>}
         {error && <div className="inline-state state-error" role="alert">{error}</div>}
         {notice && <div className="inline-state state-success" role="status">{notice}</div>}
+        {jobListState === 'loading' && <p role="status">Loading company jobs…</p>}
+        {jobListState === 'error' && <div className="inline-state state-error">
+          <p role="alert">{jobListError}</p>
+          <button className="button job-save" type="button" onClick={() => {
+            setJobListState('loading')
+            setJobListAttempt(attempt => attempt + 1)
+          }}>Retry loading jobs</button>
+        </div>}
         {page === 'profile' && showProfile && <RecruiterProfile
           storageKey={storageKey}
           memberId={memberId}
@@ -342,8 +417,8 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
             <button type="button" className="button job-save" onClick={() => navigate('overview')}>Go to Hiring overview</button>
           </div>
         </section>}
-        {page === 'overview' && !canManageCompany && <RecruiterOverview pipeline={pipeline} onReview={openApplicants} onPost={() => openDraft()} />}
-        {page === 'overview' && canManageCompany && <>
+        {page === 'overview' && jobListState === 'ready' && !canManageCompany && <RecruiterOverview pipeline={pipeline} onReview={openApplicants} onPost={() => openDraft()} />}
+        {page === 'overview' && jobListState === 'ready' && canManageCompany && <>
           <div className="company-overview-grid">
             <section className="jobs-panel company-overview-metric">
               <h2>Published jobs</h2>
@@ -371,7 +446,7 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
             </li>)}</ul> : <p>No job postings yet. Create a draft to get started.</p>}
           </section>
         </>}
-        {page === 'list' && <>
+        {page === 'list' && jobListState === 'ready' && <>
           <div className="company-jobs-actions">
             <div className="job-actions" aria-label="Filter by job status">{['All', 'Draft', 'Published'].map((status) => (
               <button type="button" className="button job-save" key={status} aria-pressed={filter === status} onClick={() => setFilter(status)}>{status}</button>
@@ -390,6 +465,7 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
           </section>
         </>}
         {page === 'editor' && <form ref={editor} className="company-editor" onSubmit={previewListing}>
+          {editorLoadError && <p role="alert">Could not load skills and programmes. {editorLoadError}</p>}
           <section className="jobs-panel">
             <h2>Role essentials</h2>
             <div className="company-fields">
@@ -415,8 +491,8 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
           <section className="jobs-panel">
             <h2>Skills &amp; experience</h2>
             <div className="company-fields">
-              <JobSkillField label="Required skills" name="skills" value={draft.skills} otherSkills={draft.preferredSkills} catalog={catalog} onChange={updateDraftField} />
-              <JobSkillField label="Preferred skills" name="preferredSkills" value={draft.preferredSkills} otherSkills={draft.skills} catalog={catalog} onChange={updateDraftField} />
+              <JobSkillField label="Required skills" name="skills" value={draft.skills} otherSkills={draft.preferredSkills} catalog={skillNames} onChange={updateDraftField} />
+              <JobSkillField label="Preferred skills" name="preferredSkills" value={draft.preferredSkills} otherSkills={draft.skills} catalog={skillNames} onChange={updateDraftField} />
               {field('Minimum experience in months', 'experience', { type: 'number', min: 0 })}
             </div>
             <label className="company-check"><input name="countInternships" type="checkbox" checked={draft.countInternships} onChange={updateField} />Count internships toward experience</label>
@@ -425,20 +501,31 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
             <h2>Eligibility</h2>
             <p>Leave these fields blank to open the role to all students.</p>
             <div className="company-fields">
-              {field('Programmes', 'programmes', { placeholder: 'All programmes' })}
-              <label>Learner type<select name="learnerType" value={draft.learnerType} onChange={updateField}>
+              {preview ? field('Programmes', 'programmes', { placeholder: 'All programmes' }) : <label>
+                Programmes
+                <select multiple value={splitSkills(draft.programmes)} onChange={event => {
+                  updateDraftField('programmes', Array.from(event.target.selectedOptions, option => option.value).join(', '))
+                }}>
+                  {programs.map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
+                </select>
+              </label>}
+              {preview ? <label>Learner type<select name="learnerType" value={draft.learnerType} onChange={updateField}>
                 <option value="">All learner types</option><option>Enrolled</option><option>Placement support</option>
-              </select></label>
+              </select></label> : <label>Learner types<select multiple value={splitSkills(draft.learnerType)} onChange={event => {
+                updateDraftField('learnerType', Array.from(event.target.selectedOptions, option => option.value).join(', '))
+              }}>
+                <option>Enrolled</option><option>Placement support</option>
+              </select></label>}
               {field('Batch years', 'batchYears', { placeholder: 'For example, 2027, 2028' })}
             </div>
           </section>
           <div className="job-actions">
-            <button type="submit" className="button job-action">Preview listing</button>
-            <button type="button" className="button job-save" onClick={() => {
+            <button type="submit" className="button job-action" disabled={savingJob}>Preview listing</button>
+            <button type="button" className="button job-save" disabled={savingJob || jobListState === 'loading'} onClick={() => {
               if (draft.title.trim()) saveJob('Draft')
               else setError('Enter a job title before saving a draft.')
             }}>Save draft</button>
-            <button type="button" className="button job-save" onClick={() => navigate('list')}>Cancel</button>
+            <button type="button" className="button job-save" disabled={savingJob} onClick={() => navigate('list')}>Cancel</button>
           </div>
         </form>}
         {(page === 'preview' || page === 'published') && <section className="jobs-panel">
@@ -450,28 +537,28 @@ export default function CompanyJobs({ companyId, email, role, preview, previewCo
           {splitSkills(draft.preferredSkills).length > 0 && <p><strong>Preferred skills</strong> · {splitSkills(draft.preferredSkills).join(', ')}</p>}
           <p><strong>Apply by</strong> · {new Date(draft.deadline).toLocaleString('en-IN')}</p>
           <div className="job-actions">
-            {page === 'preview' && <><button className="button job-action" type="button" onClick={publish}>Publish job</button>
-              <button className="button job-save" type="button" onClick={() => navigate('editor')}>Back to edit</button></>}
+            {page === 'preview' && <><button className="button job-action" type="button" disabled={savingJob || jobListState === 'loading'} onClick={publish}>{savingJob ? 'Publishing…' : 'Publish job'}</button>
+              <button className="button job-save" type="button" disabled={savingJob} onClick={() => navigate('editor')}>Back to edit</button></>}
             {page === 'published' && <button className="button job-action" type="button" onClick={() => openApplicants(draft)}>View applicants</button>}
             <button className="button job-save" type="button" onClick={() => navigate('list')}>Company jobs</button>
           </div>
         </section>}
-        {page === 'applicants' && <>
+        {page === 'applicants' && jobListState === 'ready' && <>
           {publishedJobs.length > 0 && <label className="company-switch">
             Job opening
             <select value={applicantJob.id} onChange={(event) => selectApplicantJob(publishedJobs.find((job) => job.id === event.target.value))}>
               {publishedJobs.map((job) => <option value={job.id} key={job.id}>{job.title}</option>)}
             </select>
           </label>}
-          <CompanyApplicants
+          {preview ? <CompanyApplicants
             key={`${applicantJob?.id ?? 'no-job'}:${applicantSlot}:${selectedApplicants.length}`}
             initialSlot={applicantSlot}
             applicants={selectedApplicants}
             job={applicantJob}
-            storageKey={preview ? sampleStorageKey : storageKey}
+            storageKey={sampleStorageKey}
             onBack={() => navigate('list')}
-            onAddSample={preview ? addApplicantForPreview : undefined}
-          />
+            onAddSample={addApplicantForPreview}
+          /> : <LiveCompanyApplicants key={applicantJob?.id} accessToken={accessToken} companyId={companyId} job={applicantJob} />}
         </>}
       </main>
     </div>

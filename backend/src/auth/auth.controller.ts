@@ -86,6 +86,7 @@ export class AuthController {
   @Post('refresh')
   async refresh(
     @Req() request: Request,
+    @Body() body: { expectedUserId?: string } | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
     const cookieName =
@@ -98,6 +99,7 @@ export class AuthController {
     return this.authService.refresh(
       refreshToken,
       response,
+      body?.expectedUserId,
     );
   }
 

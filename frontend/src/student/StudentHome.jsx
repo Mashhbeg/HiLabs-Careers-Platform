@@ -9,7 +9,7 @@ export default function StudentHome({ firstName, percentage, completion, loading
         <div>
           <span className="student-home-kicker">Profile readiness</span>
           <h2 id="student-home-title">{loading ? 'Loading your profile…' : isPlacementReady ? 'You’re placement ready.' : 'Get ready for placements.'}</h2>
-          <p>{missing?.key === 'experience' ? 'Choose your experience level to complete this part of your profile.' : missing?.missing?.[0] || 'Keep your profile and résumé up to date.'}</p>
+          <p>{missing?.key === 'experience' ? 'Choose your experience level to complete this part of your profile.' : missing?.missing?.[0] || 'Keep your profile and resume up to date.'}</p>
           <a className="button student-home-action" href="#profile" onClick={() => onProfileSection(nextSection)}>{missing?.key === 'experience' ? 'Set experience level' : 'Open my profile'}</a>
         </div>
         {completion && <div className="student-home-score">

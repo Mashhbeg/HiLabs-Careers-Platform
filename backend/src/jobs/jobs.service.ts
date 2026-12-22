@@ -217,10 +217,8 @@ export class JobsService {
     if (!['recent', 'deadline'].includes(sort)) throw this.validation('sort must be recent or deadline');
     const cursor = query.cursor ? this.decodeCursor(String(query.cursor), sort) : null;
     const filters: string[] = ["j.status='PUBLISHED'", "c.status='ACTIVE'", '(j.application_deadline IS NULL OR j.application_deadline > now())'];
-    // The query references $1 for the student profile but doesn't use role as
-    // a SQL bind value; leaving actor.role at $2 makes PostgreSQL reject the
-    // parameter list with SQLSTATE 42P18 (could not determine data type).
-    const values: unknown[] = [actor.id];
+    // Only the student eligibility clause uses the actor's ID.
+    const values: unknown[] = [];
     const add = (value: unknown, cast = '') => { values.push(value); return `$${values.length}${cast}`; };
     if (query.query) {
       const p=add(`%${String(query.query).trim()}%`);
@@ -239,9 +237,10 @@ export class JobsService {
       filters.push(`EXISTS (SELECT 1 FROM public.job_skills fs WHERE fs.job_id=j.id AND fs.skill_id = ANY(${add(ids,'::uuid[]')}))`);
     }
     if (actor.role === 'STUDENT') {
+      const studentId = add(actor.id, '::uuid');
       filters.push(`((jsonb_array_length(j.eligibility->'batchYears')=0 AND jsonb_array_length(j.eligibility->'programIds')=0 AND jsonb_array_length(j.eligibility->'learnerTypes')=0)
-        OR EXISTS (SELECT 1 FROM public.student_profiles sp WHERE sp.user_id=$1
-          AND (jsonb_array_length(j.eligibility->'batchYears')=0 OR (j.eligibility->'batchYears') ? sp.batch_year::text)
+        OR EXISTS (SELECT 1 FROM public.student_profiles sp WHERE sp.user_id=${studentId}
+          AND (jsonb_array_length(j.eligibility->'batchYears')=0 OR (j.eligibility->'batchYears') @> jsonb_build_array(sp.batch_year))
           AND (jsonb_array_length(j.eligibility->'programIds')=0 OR j.eligibility->'programIds' ? sp.program_id::text)
           AND (jsonb_array_length(j.eligibility->'learnerTypes')=0 OR j.eligibility->'learnerTypes' ? sp.learner_type)))`);
     }

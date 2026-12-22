@@ -1,7 +1,26 @@
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1'
+  import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000/api/v1'
 ).replace(/\/$/, '');
 let accessTokenRefreshPromise = null;
+
+function readAccessIdentity(token) {
+  if (!token) return null;
+  try {
+    const segment = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { sub, role } = JSON.parse(atob(segment));
+    return typeof sub === 'string' && typeof role === 'string' ? { sub, role } : null;
+  } catch {
+    return null;
+  }
+}
+
+function matchesAccessIdentity(expected, actual) {
+  return Boolean(expected && actual && expected.sub === actual.sub && expected.role === actual.role);
+}
+
+function expiredSession() {
+  return Object.assign(new Error('Your session expired. Sign in again in this browser profile.'), { status: 401 });
+}
 
 export async function loginAccount(email, password) {
   const { payload } = await request('/auth/login', {
@@ -97,12 +116,16 @@ export async function logoutStudent(accessToken) {
   await request('/auth/logout', { accessToken, method: 'POST' });
 }
 
-async function request(path, { accessToken, _retried = false, ...options } = {}) {
+export async function request(path, { accessToken, _retried = false, ...options } = {}) {
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
 
+  const expected = readAccessIdentity(accessToken);
   const storedAccessToken = accessToken ? sessionStorage.getItem('studentAccessToken') : null;
-  const requestAccessToken = storedAccessToken || accessToken;
+  const storedRole = accessToken ? sessionStorage.getItem('studentSessionRole') : null;
+  if (expected && storedRole && expected.role !== storedRole) throw expiredSession();
+  const requestAccessToken = matchesAccessIdentity(expected, readAccessIdentity(storedAccessToken))
+    ? storedAccessToken : accessToken;
 
   if (requestAccessToken) {
     headers.set('Authorization', `Bearer ${requestAccessToken}`);
@@ -118,23 +141,28 @@ async function request(path, { accessToken, _retried = false, ...options } = {})
     credentials: 'include',
   });
 
-  if (response.status === 401 && requestAccessToken && path !== '/auth/refresh' && !_retried) {
+  if (response.status === 401 && expected && path !== '/auth/refresh' && !_retried) {
     try {
       if (!accessTokenRefreshPromise) {
-        accessTokenRefreshPromise = request('/auth/refresh', { method: 'POST' })
+        accessTokenRefreshPromise = request('/auth/refresh', {
+          method: 'POST', body: JSON.stringify({ expectedUserId: expected.sub }),
+        })
           .then(({ payload }) => payload?.data?.accessToken || payload?.accessToken || null)
           .finally(() => {
             accessTokenRefreshPromise = null;
           });
       }
       const refreshedAccessToken = await accessTokenRefreshPromise;
-      if (refreshedAccessToken) {
+      const currentToken = sessionStorage.getItem('studentAccessToken');
+      if (matchesAccessIdentity(expected, readAccessIdentity(refreshedAccessToken))
+        && matchesAccessIdentity(expected, readAccessIdentity(currentToken))) {
         sessionStorage.setItem('studentAccessToken', refreshedAccessToken);
         return request(path, { ...options, accessToken: refreshedAccessToken, _retried: true });
       }
     } catch {
-      // Fall through to the original unauthorized response.
+      // Require a fresh sign-in when the refresh cookie belongs to another account.
     }
+    throw expiredSession();
   }
 
   const responseText = await response.text();
@@ -459,7 +487,7 @@ export async function getStudentResumes(accessToken, cursor) {
 
 export async function uploadStudentResumeFile(accessToken, file) {
   if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf')) {
-    throw new Error('Choose a PDF résumé.');
+    throw new Error('Choose a PDF resume.');
   }
   if (file.size === 0 || file.size > 10 * 1024 * 1024) {
     throw new Error('Choose a nonempty PDF no larger than 10 MB.');
@@ -472,7 +500,7 @@ export async function uploadStudentResumeFile(accessToken, file) {
 }
 
 export async function addStudentResume(accessToken, fileId, idempotencyKey) {
-  await waitForStudentFileScan(accessToken, fileId, undefined, 'résumé');
+  await waitForStudentFileScan(accessToken, fileId, undefined, 'resume');
   const { payload } = await request('/students/me/resumes', {
     accessToken,
     method: 'POST',

@@ -52,13 +52,13 @@ export default function StudentResumeLibrary({ accessToken, completionPercentage
     event.preventDefault()
     const form = event.currentTarget
     if (!file && !pending) return
-    void run('Uploading résumé…', async () => {
+    void run('Uploading resume…', async () => {
       const upload = pending || {
         idempotencyKey: crypto.randomUUID(),
         fileId: await uploadStudentResumeFile(accessToken, file),
       }
       setPending(upload)
-      setBusy('Scanning résumé…')
+      setBusy('Scanning resume…')
       try {
         const resume = await addStudentResume(accessToken, upload.fileId, upload.idempotencyKey)
         setRecords((current) => [
@@ -68,7 +68,7 @@ export default function StudentResumeLibrary({ accessToken, completionPercentage
         setPending(null)
         setFile(null)
         form.reset()
-        setNotice('Résumé added. Select “Set as current” to use it for applications.')
+        setNotice('Resume added. Select “Set as current” to use it for applications.')
       } catch (problem) {
         if (problem.scanFailed) {
           setPending(null)
@@ -81,35 +81,35 @@ export default function StudentResumeLibrary({ accessToken, completionPercentage
   }
 
   function makeCurrent(resume) {
-    void run('Updating current résumé…', async () => {
+    void run('Updating current resume…', async () => {
       await setCurrentStudentResume(accessToken, resume.id)
       setRecords((current) => current.map((record) => ({ ...record, isCurrent: record.id === resume.id })))
-      setNotice('Current résumé updated.')
+      setNotice('Current resume updated.')
       try {
         await onCurrentChanged()
       } catch {
-        setError('Your current résumé was saved. Reload the page to refresh profile completion.')
+        setError('Your current resume was saved. Reload the page to refresh profile completion.')
       }
     })
   }
 
   function remove(resume) {
-    if (!window.confirm(`Remove “${resume.filename}” from your résumé library?`)) return
-    void run('Removing résumé…', async () => {
+    if (!window.confirm(`Remove “${resume.filename}” from your resume library?`)) return
+    void run('Removing resume…', async () => {
       await deleteStudentResume(accessToken, resume.id)
       setRecords((current) => current.filter((record) => record.id !== resume.id))
-      setNotice('Résumé removed.')
+      setNotice('Resume removed.')
     })
   }
 
   function view(resume) {
     const tab = window.open('about:blank', '_blank')
     if (!tab) {
-      setError('Allow pop-ups for this site to open your résumé.')
+      setError('Allow pop-ups for this site to open your resume.')
       return
     }
     tab.opener = null
-    void run('Opening résumé…', async () => {
+    void run('Opening resume…', async () => {
       try {
         const { url } = await getStudentFileDownloadUrl(accessToken, resume.fileId)
         if (!url) throw new Error('The download link is unavailable.')
@@ -122,7 +122,7 @@ export default function StudentResumeLibrary({ accessToken, completionPercentage
   }
 
   return (
-    <section className="profile-card record-section" aria-labelledby="resume-upload-title">
+    <section className="profile-card record-section resume-library" aria-labelledby="resume-upload-title">
       <div className="card-heading">
         <div>
           <h2 id="resume-upload-title">Upload a resume</h2>
@@ -149,7 +149,7 @@ export default function StudentResumeLibrary({ accessToken, completionPercentage
       {busy && <div className="inline-state" role="status">{busy}</div>}
       {error && <div className="inline-state state-error" role="alert">{error}</div>}
       {notice && <div className="inline-state state-success" role="status">{notice}</div>}
-      {loading && <div className="inline-state" role="status">Loading your résumés…</div>}
+      {loading && <div className="inline-state" role="status">Loading your resumes…</div>}
       {listError && <div className="inline-state state-error" role="alert">
         {listError}{' '}
         <button className="button" type="button" disabled={Boolean(busy)} onClick={() => {
@@ -163,7 +163,7 @@ export default function StudentResumeLibrary({ accessToken, completionPercentage
         {records.map((resume) => <article className="record-item" key={resume.id}>
           <div className="record-item-copy">
             <h3>{resume.filename}</h3>
-            <p>{isClean(resume) ? 'Ready' : 'Unavailable'}{resume.isCurrent && ' · Current résumé'}</p>
+            <p>{isClean(resume) ? 'Ready' : 'Unavailable'}{resume.isCurrent && ' · Current resume'}</p>
           </div>
           <div className="record-item-actions">
             <button className="button" type="button" disabled={Boolean(busy) || !isClean(resume)} onClick={() => view(resume)}>View or download</button>
@@ -174,7 +174,7 @@ export default function StudentResumeLibrary({ accessToken, completionPercentage
           </div>
         </article>)}
       </div>}
-      {cursor && <button className="button" type="button" disabled={Boolean(busy)} onClick={() => void run('Loading more résumés…', async () => {
+      {cursor && <button className="button" type="button" disabled={Boolean(busy)} onClick={() => void run('Loading more resumes…', async () => {
         const { records: page, nextCursor } = await getStudentResumes(accessToken, cursor)
         setRecords((current) => [...current, ...page.filter((record) => !current.some((item) => item.id === record.id))])
         setCursor(nextCursor)

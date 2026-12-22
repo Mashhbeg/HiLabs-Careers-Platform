@@ -727,6 +727,16 @@
   border-radius: 50%;
   background: var(--student-violet);
 }
+.student-profile .resume-library .inline-state:is(.state-success, .state-error) {
+  margin: 10px 0 12px;
+  padding: 10px 13px;
+  background: var(--student-sidebar);
+  border-color: var(--student-line);
+  border-radius: 9px;
+  font-size: 13px;
+}
+.student-profile .resume-library .state-success { color: #a5ebc7; }
+.student-profile .resume-library .state-error { color: #ffbec8; }
 
 @media (max-width: 1100px) {
   .student-brand > span:last-child { display: none; }

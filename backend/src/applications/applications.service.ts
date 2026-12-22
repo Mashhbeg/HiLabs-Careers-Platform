@@ -7,10 +7,158 @@ export type ApplicationActor = { id: string; role: string };
 const STAGES = ['APPLIED','UNDER_REVIEW','SHORTLISTED','INTERVIEW','OFFERED','HIRED'] as const;
 const REASONS = ['SKILLS_MISMATCH','EXPERIENCE_MISMATCH','POSITION_FILLED','INTERVIEW_NOT_CLEARED','NO_SHOW','OTHER'];
 const WITHDRAWAL_REASONS = ['OFFER_DECLINED','ACCEPTED_OTHER_OFFER','NOT_INTERESTED','OTHER'];
+const INTERVIEW_FIELDS = `i.application_id AS "applicationId", i.scheduled_at AS "scheduledAt",
+  i.time_zone AS "timeZone", i.location,
+  to_char(i.scheduled_at AT TIME ZONE i.time_zone, 'YYYY-MM-DD') AS date,
+  to_char(i.scheduled_at AT TIME ZONE i.time_zone, 'HH24:MI') AS time`;
+const OFFER_FIELDS = `application_id AS "applicationId", to_char(start_date, 'YYYY-MM-DD') AS "startDate",
+  details, status, sent_at AS "sentAt", responded_at AS "respondedAt"`;
 
 @Injectable()
 export class ApplicationsService {
   constructor(private readonly db: DatabaseService, private readonly completion: ProfileCompletionService) {}
+
+  async getOffer(actor: ApplicationActor, applicationId: string, companyId?: string) {
+    return this.db.withUserContext(actor.id, actor.role, async client => {
+      if (companyId) await this.companyAccess(client, actor, companyId);
+      const application = await this.findApplication(client, applicationId);
+      if (companyId ? application.company_id !== companyId : application.student_id !== actor.id) {
+        throw new NotFoundException('Application not found');
+      }
+      const offer = await client.query(`SELECT ${OFFER_FIELDS} FROM public.application_offers WHERE application_id = $1`, [applicationId]);
+      return { data: { offer: offer.rows[0] ?? null, stage: application.stage, revision: Number(application.revision) } };
+    }, { readOnly: true });
+  }
+
+  async sendOffer(actor: ApplicationActor, companyId: string, applicationId: string, ifMatch: string | undefined, body: unknown) {
+    if (!ifMatch) throw new HttpException({ code: 'IF_MATCH_REQUIRED', message: 'If-Match header is required' }, 428);
+    const input = this.obj(body);
+    this.only(input, ['startDate', 'details']);
+    const startDate = this.text(input.startDate, 'startDate', 10, 10);
+    const date = new Date(`${startDate}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== startDate) {
+      throw new UnprocessableEntityException('Enter a valid start date.');
+    }
+    const details = this.text(input.details, 'details', 1, 4000);
+    return this.db.withUserContext(actor.id, actor.role, async client => {
+      await this.companyAccess(client, actor, companyId);
+      const application = await this.findApplication(client, applicationId, true);
+      if (application.company_id !== companyId) throw new NotFoundException('Application not found');
+      this.checkEtag(application, ifMatch);
+      if (application.stage !== 'INTERVIEW') {
+        throw new ConflictException({ code: 'INVALID_TRANSITION', message: 'Only an applicant at the Interview stage can receive an offer.' });
+      }
+      const offer = await client.query(`INSERT INTO public.application_offers (application_id, company_id, start_date, details)
+        VALUES ($1, $2, $3::date, $4) ON CONFLICT (application_id) DO NOTHING RETURNING ${OFFER_FIELDS}`,
+      [applicationId, companyId, startDate, details]);
+      if (!offer.rowCount) throw new ConflictException({ code: 'OFFER_ALREADY_SENT', message: 'An offer has already been sent.' });
+      const updated = await client.query(`UPDATE public.job_applications
+        SET stage = 'OFFERED', revision = revision + 1, updated_at = now() WHERE id = $1 RETURNING revision`, [applicationId]);
+      await client.query(`INSERT INTO public.application_stage_history
+        (application_id, changed_by, from_stage, to_stage) VALUES ($1, $2, 'INTERVIEW', 'OFFERED')`, [applicationId, actor.id]);
+      return { data: { offer: offer.rows[0], stage: 'OFFERED', revision: Number(updated.rows[0].revision) } };
+    });
+  }
+
+  async respondToOffer(actor: ApplicationActor, applicationId: string, ifMatch: string | undefined, body: unknown) {
+    if (!ifMatch) throw new HttpException({ code: 'IF_MATCH_REQUIRED', message: 'If-Match header is required' }, 428);
+    const input = this.obj(body);
+    this.only(input, ['decision']);
+    const decision = this.oneOf(input.decision, 'decision', ['ACCEPTED', 'DECLINED']);
+    return this.db.withUserContext(actor.id, actor.role, async client => {
+      const application = await this.findApplication(client, applicationId, true);
+      if (application.student_id !== actor.id) throw new NotFoundException('Application not found');
+      this.checkEtag(application, ifMatch);
+      if (application.stage !== 'OFFERED') throw new ConflictException('This application has no offer awaiting a response.');
+      const updated = await client.query(`UPDATE public.application_offers SET status = $2, responded_at = now()
+        WHERE application_id = $1 AND status = 'PENDING' RETURNING ${OFFER_FIELDS}`, [applicationId, decision]);
+      if (!updated.rowCount) throw new ConflictException({ code: 'OFFER_NOT_PENDING', message: 'This offer is no longer awaiting a response.' });
+      const revision = await client.query(`UPDATE public.job_applications SET revision = revision + 1, updated_at = now()
+        WHERE id = $1 RETURNING revision`, [applicationId]);
+      return { data: { offer: updated.rows[0], stage: application.stage, revision: Number(revision.rows[0].revision) } };
+    });
+  }
+
+  async getInterview(actor: ApplicationActor, companyId: string, applicationId: string) {
+    return this.db.withUserContext(actor.id, actor.role, async client => {
+      await this.companyAccess(client, actor, companyId);
+      const application = await this.findApplication(client, applicationId);
+      if (application.company_id !== companyId) throw new NotFoundException('Application not found');
+      const interview = await client.query(`SELECT ${INTERVIEW_FIELDS} FROM public.application_interviews i
+        WHERE i.application_id = $1 AND i.company_id = $2`, [applicationId, companyId]);
+      return {
+        data: { interview: interview.rows[0] ?? null, revision: Number(application.revision), stage: application.stage },
+        etag: this.etag(application.revision),
+      };
+    }, { readOnly: true });
+  }
+
+  async saveInterview(actor: ApplicationActor, companyId: string, applicationId: string, ifMatch: string | undefined, body: unknown) {
+    if (!ifMatch) throw new HttpException({ code: 'IF_MATCH_REQUIRED', message: 'If-Match header is required' }, 428);
+    const input = this.obj(body);
+    this.only(input, ['date', 'time', 'timeZone', 'location']);
+    const date = this.text(input.date, 'date', 10, 10);
+    const time = this.text(input.time, 'time', 5, 5);
+    const location = this.text(input.location, 'location', 1, 500);
+    const requestedZone = this.text(input.timeZone, 'timeZone', 1, 120);
+    const localTime = `${date}T${time}`;
+    const parsed = new Date(`${localTime}:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) ||
+        !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 16) !== localTime) {
+      throw new UnprocessableEntityException('Enter a valid interview date and time.');
+    }
+    let timeZone: string;
+    try {
+      timeZone = new Intl.DateTimeFormat('en', { timeZone: requestedZone }).resolvedOptions().timeZone;
+      if (!/^[A-Za-z]/.test(timeZone)) throw new RangeError('Expected a named time zone.');
+    } catch {
+      throw new UnprocessableEntityException('Enter a valid time zone, such as Asia/Kolkata.');
+    }
+    return this.db.withUserContext(actor.id, actor.role, async client => {
+      await this.companyAccess(client, actor, companyId);
+      const application = await this.findApplication(client, applicationId, true);
+      if (application.company_id !== companyId) throw new NotFoundException('Application not found');
+      this.checkEtag(application, ifMatch);
+      if (!['SHORTLISTED', 'INTERVIEW'].includes(application.stage)) {
+        throw new ConflictException({ code: 'INVALID_TRANSITION', message: 'Shortlist the candidate before scheduling an interview.' });
+      }
+      const converted = await client.query(`SELECT
+        ($1::timestamp AT TIME ZONE $2) > now() AS future,
+        (($1::timestamp AT TIME ZONE $2) AT TIME ZONE $2) = $1::timestamp AS "validLocalTime"`, [localTime, timeZone]);
+      if (!converted.rows[0].validLocalTime) {
+        throw new UnprocessableEntityException('That local time does not exist in the selected time zone. Choose another time.');
+      }
+      if (!converted.rows[0].future) throw new UnprocessableEntityException('Choose a future interview date and time.');
+      const interview = await client.query(`INSERT INTO public.application_interviews AS i
+        (application_id, company_id, scheduled_at, time_zone, location)
+        VALUES ($1, $2, $3::timestamp AT TIME ZONE $4, $4, $5)
+        ON CONFLICT (application_id) DO UPDATE SET scheduled_at = EXCLUDED.scheduled_at,
+          time_zone = EXCLUDED.time_zone, location = EXCLUDED.location, updated_at = now()
+        RETURNING ${INTERVIEW_FIELDS}`, [applicationId, companyId, localTime, timeZone, location]);
+      const updated = await client.query(`UPDATE public.job_applications
+        SET stage = 'INTERVIEW', revision = revision + 1, updated_at = now()
+        WHERE id = $1 RETURNING revision`, [applicationId]);
+      if (application.stage === 'SHORTLISTED') {
+        await client.query(`INSERT INTO public.application_stage_history
+          (application_id, changed_by, from_stage, to_stage) VALUES ($1, $2, 'SHORTLISTED', 'INTERVIEW')`, [applicationId, actor.id]);
+      }
+      const revision = updated.rows[0].revision;
+      return { data: { interview: interview.rows[0], revision: Number(revision), stage: 'INTERVIEW' }, etag: this.etag(revision) };
+    });
+  }
+
+  listStudentInterviews(actor: ApplicationActor) {
+    return this.db.withUserContext(actor.id, actor.role, async client => {
+      const interviews = await client.query(`SELECT ${INTERVIEW_FIELDS}, j.title AS "jobTitle", c.name AS "companyName"
+        FROM public.application_interviews i
+        JOIN public.job_applications a ON a.id = i.application_id
+        JOIN public.jobs j ON j.id = a.job_id
+        JOIN public.companies c ON c.id = a.company_id
+        WHERE a.student_id = $1 AND a.stage = 'INTERVIEW'
+        ORDER BY i.scheduled_at, i.application_id`, [actor.id]);
+      return { data: interviews.rows };
+    }, { readOnly: true });
+  }
 
   async apply(actor: ApplicationActor, jobId: string, key: string | undefined, body: unknown) {
     this.requireKey(key); const input=this.obj(body); this.only(input,['resumeId','coverLetter']);
@@ -155,7 +303,7 @@ export class ApplicationsService {
   }
 
   async getForCompany(actor:ApplicationActor,companyId:string,id:string){return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);const a=await this.findApplication(c,id);if(a.company_id!==companyId)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});const company=await c.query('SELECT contact_reveal_stage FROM public.companies WHERE id=$1',[companyId]);const stages=['APPLIED','UNDER_REVIEW','SHORTLISTED','INTERVIEW','OFFERED','HIRED'];if(stages.indexOf(a.stage)>=stages.indexOf(company.rows[0]?.contact_reveal_stage??'SHORTLISTED')){const contact=await c.query(`SELECT u.email,p.phone FROM public.users u JOIN public.student_profiles p ON p.user_id=u.id WHERE u.id=$1`,[a.student_id]);a.contactEmail=contact.rows[0]?.email??null;a.contactPhone=contact.rows[0]?.phone??null;}const profile=await c.query(`SELECT p.first_name AS "firstName",p.last_name AS "lastName",p.headline,p.learner_type AS "learnerType",pr.name AS "programName",p.batch_year AS "batchYear",COALESCE(exp.months,0)::int AS "totalExperienceMonths",CASE WHEN p.profile_photo_file_id IS NULL THEN NULL ELSE '/api/v1/files/'||p.profile_photo_file_id::text||'/download' END AS "photoUrl" FROM public.student_profiles p LEFT JOIN public.programs pr ON pr.id=p.program_id LEFT JOIN LATERAL (SELECT COALESCE(sum(GREATEST(1,((COALESCE(end_date,CURRENT_DATE)-start_date)/30)::int)),0)::int AS months FROM public.student_experiences WHERE student_id=p.user_id AND employment_type NOT IN ('INTERNSHIP','APPRENTICESHIP')) exp ON true WHERE p.user_id=$1`,[a.student_id]);Object.assign(a,profile.rows[0]??{});const h=await c.query(`SELECT from_stage AS "fromStage",to_stage AS "toStage",reason_code AS "reasonCode",message_to_candidate AS "messageToCandidate",created_at AS "createdAt" FROM public.application_stage_history WHERE application_id=$1 ORDER BY created_at,id`,[id]);return {data:{...this.recruiterApplication(a),snapshot:a.student_snapshot,history:h.rows},etag:this.etag(a.revision)};},{readOnly:true});}
-  async transition(actor:ApplicationActor,companyId:string,id:string,ifMatch:string|undefined,body:unknown){if(!ifMatch)throw new HttpException({code:'IF_MATCH_REQUIRED',message:'If-Match header is required'},428);const x=this.obj(body);this.only(x,['stage','reasonCode','messageToCandidate']);const next=this.oneOf(x.stage,'stage',[...STAGES,'REJECTED']);const reason=x.reasonCode===undefined?null:this.oneOf(x.reasonCode,'reasonCode',REASONS);if(next==='REJECTED'&&!reason)throw new UnprocessableEntityException({code:'REJECTION_REASON_REQUIRED',message:'reasonCode is required when rejecting'});const message=x.messageToCandidate===undefined?null:this.text(x.messageToCandidate,'messageToCandidate',0,2000);return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);const a=await this.findApplication(c,id,true);if(a.company_id!==companyId)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});this.checkEtag(a,ifMatch);if(['HIRED','REJECTED','WITHDRAWN'].includes(a.stage))throw new ConflictException({code:'INVALID_TRANSITION',message:'Application is already in a terminal stage'});if(next!=='REJECTED'&&STAGES.indexOf(next as any)<=STAGES.indexOf(a.stage as any))throw new ConflictException({code:'INVALID_TRANSITION',message:'Recruiter stages may only move forward'});const updated=await c.query(`UPDATE public.job_applications SET stage=$2,revision=revision+1,updated_at=now() WHERE id=$1 RETURNING *`,[id,next]);await c.query(`INSERT INTO public.application_stage_history(application_id,changed_by,from_stage,to_stage,reason_code,message_to_candidate) VALUES($1,$2,$3,$4,$5,$6)`,[id,actor.id,a.stage,next,reason,message]);return {data:this.recruiterApplication(updated.rows[0]),etag:this.etag(updated.rows[0].revision)};});}
+  async transition(actor:ApplicationActor,companyId:string,id:string,ifMatch:string|undefined,body:unknown){if(!ifMatch)throw new HttpException({code:'IF_MATCH_REQUIRED',message:'If-Match header is required'},428);const x=this.obj(body);this.only(x,['stage','reasonCode','messageToCandidate']);const next=this.oneOf(x.stage,'stage',[...STAGES,'REJECTED']);const reason=x.reasonCode===undefined?null:this.oneOf(x.reasonCode,'reasonCode',REASONS);if(next==='REJECTED'&&!reason)throw new UnprocessableEntityException({code:'REJECTION_REASON_REQUIRED',message:'reasonCode is required when rejecting'});const message=x.messageToCandidate===undefined?null:this.text(x.messageToCandidate,'messageToCandidate',0,2000);return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);const a=await this.findApplication(c,id,true);if(a.company_id!==companyId)throw new NotFoundException({code:'NOT_FOUND',message:'Application not found'});this.checkEtag(a,ifMatch);if(['HIRED','REJECTED','WITHDRAWN'].includes(a.stage))throw new ConflictException({code:'INVALID_TRANSITION',message:'Application is already in a terminal stage'});if(next!=='REJECTED'&&STAGES.indexOf(next as any)<=STAGES.indexOf(a.stage as any))throw new ConflictException({code:'INVALID_TRANSITION',message:'Recruiter stages may only move forward'});if(next==='HIRED'){const offer=await c.query('SELECT status FROM public.application_offers WHERE application_id = $1',[id]);if(offer.rowCount&&offer.rows[0].status!=='ACCEPTED')throw new ConflictException({code:'OFFER_NOT_ACCEPTED',message:'The student must accept this offer before being marked hired'});}const updated=await c.query(`UPDATE public.job_applications SET stage=$2,revision=revision+1,updated_at=now() WHERE id=$1 RETURNING *`,[id,next]);await c.query(`INSERT INTO public.application_stage_history(application_id,changed_by,from_stage,to_stage,reason_code,message_to_candidate) VALUES($1,$2,$3,$4,$5,$6)`,[id,actor.id,a.stage,next,reason,message]);return {data:this.recruiterApplication(updated.rows[0]),etag:this.etag(updated.rows[0].revision)};});}
 
   listNotes(actor:ApplicationActor,companyId:string,id:string){return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);await this.assertCompanyApplication(c,companyId,id);const r=await c.query(`SELECT id,author_id AS "authorId",body,created_at AS "createdAt" FROM public.application_notes WHERE application_id=$1 ORDER BY created_at,id`,[id]);return {data:r.rows};},{readOnly:true});}
   async addNote(actor:ApplicationActor,companyId:string,id:string,key:string|undefined,body:unknown){this.requireKey(key);const x=this.obj(body);this.only(x,['body']);const note=this.text(x.body,'body',1,5000);return this.db.withUserContext(actor.id,actor.role,async c=>{await this.companyAccess(c,actor,companyId);await this.assertCompanyApplication(c,companyId,id);const r=await c.query(`INSERT INTO public.application_notes(application_id,company_id,author_id,body,idempotency_key) VALUES($1,$2,$3,$4,$5) ON CONFLICT(author_id,idempotency_key) DO NOTHING RETURNING id,author_id AS "authorId",body,created_at AS "createdAt"`,[id,companyId,actor.id,note,key]);if(r.rowCount)return {data:r.rows[0]};const old=await c.query(`SELECT id,author_id AS "authorId",body,created_at AS "createdAt" FROM public.application_notes WHERE author_id=$1 AND idempotency_key=$2`,[actor.id,key]);if(old.rows[0]?.body!==note)throw new ConflictException({code:'IDEMPOTENCY_KEY_REUSED',message:'Idempotency-Key was used with another note'});return {data:old.rows[0]};});}
